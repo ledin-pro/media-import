@@ -84,3 +84,20 @@ def test_no_profile_engine_is_new(provider: str) -> None:
     from pro.ledin.media_import.config import TRANSCRIPTION_PROVIDERS
 
     assert provider in TRANSCRIPTION_PROVIDERS
+
+
+def test_wheel_declares_the_skill_bundle() -> None:
+    """The wheel is configured to ship SKILL.md and every reference."""
+
+    data = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    force_include = data["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    target_root = "pro/ledin/media_import/skill"
+    assert force_include["SKILL.md"] == f"{target_root}/SKILL.md"
+    assert force_include["references"] == f"{target_root}/references"
+
+
+def test_every_reference_file_is_present_in_the_checkout() -> None:
+    reference_dir = ROOT / "references"
+    names = sorted(path.name for path in reference_dir.glob("*.md"))
+    assert "windows.md" in names
+    assert len(names) >= 9

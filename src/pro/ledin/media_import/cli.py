@@ -53,6 +53,7 @@ from .office_security import REFERENCED_OFFICE_EXTENSIONS
 from .paths import atomic_write, output_path_for
 from .pdf_preflight import PdfPasswordRequired, inspect_pdf_encryption
 from .progress import ProgressReporter, _safe_text
+from .skill_bundle import SkillBundleError, install_skill
 from .sources import resolve_source
 from .transcript_compare import compare_transcripts
 from .validate import validate_corpus
@@ -151,6 +152,14 @@ def _parser() -> argparse.ArgumentParser:
     clear.add_argument("--profile-dir", type=Path)
     clear.add_argument("--confirmed", action="store_true")
     clear.add_argument("--json", action="store_true", dest="json_output")
+
+    install = subparsers.add_parser(
+        "install-skill",
+        help="Install SKILL.md and every reference into an agent skill directory.",
+    )
+    install.add_argument("--dest", type=Path, required=True)
+    install.add_argument("--force", action="store_true")
+    install.add_argument("--json", action="store_true", dest="json_output")
     return parser
 
 
@@ -1557,6 +1566,16 @@ def _parse_branch_spec(value: str) -> tuple[str, ProfileBranch]:
     return name, ProfileBranch(provider=provider, model=model, device=device)
 
 
+def _install_skill_command(args: argparse.Namespace) -> int:
+    result = install_skill(args.dest, force=args.force)
+    payload = result.public_dict()
+    payload["message"] = (
+        f"Installed the media-import skill bundle into {result.destination}"
+    )
+    _emit(payload, args.json_output)
+    return 0
+
+
 def _asr_profile_command(args: argparse.Namespace) -> int:
     directory = args.profile_dir.resolve() if args.profile_dir else None
     if args.asr_profile_command in {"status", "check"}:
@@ -1603,6 +1622,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "asr-profile":
             return _asr_profile_command(args)
+        if args.command == "install-skill":
+            return _install_skill_command(args)
         if args.command == "validate":
             result = validate_corpus(
                 args.output_dir.resolve(), args.source.resolve() if args.source else None
@@ -1715,6 +1736,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.fail_on_warning and code == 1:
             return 2
         return code
-    except (ConfigError, ValueError) as exc:
+    except (ConfigError, SkillBundleError, ValueError) as exc:
         print(f"media-import: {exc}", file=sys.stderr)
         return 3
