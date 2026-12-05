@@ -4,10 +4,10 @@
 
 **Blocked by:** 02: ASR calibration and skill installation; 03: Windows qualification and benchmark evidence.
 
-**Status:** in-review
+**Status:** resolved
 
 - [x] Review the integrated changes against the spec and repository standards, then fix actionable findings.
-- [ ] Open the PR and verify Windows and macOS CI; record blockers if any.
+- [x] Open the PR and verify Windows and macOS CI; record blockers if any.
 - [x] Document qualified routes and limits. Do not publish a PyPI release without separate approval.
 
 ## Comments
@@ -50,3 +50,10 @@ cold+3-warm gate cases added); `scripts/test_qualify_windows.py` 41 passed;
 `ruff 0.11.13` and `mypy 1.15.0` clean; all four harness scripts `--help` OK;
 `git diff --check 8e7b983...HEAD` clean. The integration tip (`54fc4dd`) is the
 base, so there was nothing to merge. No host access, push, or publication.
+
+## Answer
+
+- [PR #2](https://github.com/ledin-pro/media-import/pull/2) is the integration review surface. The [CI run](https://github.com/ledin-pro/media-import/actions/runs/47501560657) passed all 16 checks on `407963e`: Python 3.11–3.13 on Windows, macOS, and Linux, plus packaging, lint/type checks, and harness checks. The final source change after the native run was a portable test mock for `os.sysconf`.
+- The reviewed wheel installed with published dependencies in a fresh native Windows x64 Python 3.12.16 environment. `uv pip check` succeeded. The skill installed all ten files; reinstall wrote none. Profile discovery was read-only before saving and checking an isolated test profile.
+- Audio, video, text, VTT, ZIP, FB2 with `skip`, file URI, and public HTTPS audio all passed inspect, dry run, import, validation, and repeat. The qualification report separates this run from earlier benchmark and text-PDF evidence and documents the optional OCR and legacy Office limits.
+- No private recording was transferred again. No production profile was saved and no release was published.
