@@ -805,6 +805,10 @@ def run_summary(tmp: Path) -> None:
     marker = tmp / "fixtures" / office.MARKER_NAME
     original = os.environ.copy()
     os.environ["QUALIFY_TEST_FAKE_MARKER"] = str(marker)
+    fake_bin = tmp / "office-bin"
+    fake_bin.mkdir()
+    (fake_bin / ("soffice.exe" if os.name == "nt" else "soffice")).touch()
+    os.environ["PATH"] = str(fake_bin) + os.pathsep + original.get("PATH", "")
     run_root = tmp / "summary-run"
     try:
         exit_code = office.run(
