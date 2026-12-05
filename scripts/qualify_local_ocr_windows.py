@@ -77,6 +77,7 @@ IMAGE_NAME = "bilingual-image.png"
 PDF_NAME = "scanned-page.pdf"
 PDF_PAGE_SOURCE_NAME = "scanned-page-source.png"
 VIDEO_NAME = "timed-scenes.mp4"
+E2E_VIDEO_NAME = "scenes-e2e.mp4"
 PUBLIC_AUDIO_NAME = "speech.wav"
 VIDEO_FPS = 10
 SCENE_SECONDS = 6.0
@@ -113,6 +114,21 @@ VIDEO_SCENES = (
     ("Video scene two beta.", "Кадр видео два бета."),
     ("Video scene three gamma.", "Кадр видео три гамма."),
 )
+
+# Production video sampling uses Docling's SimpleSceneChangeFrameSampler with
+# cuts_per_minute=2.0, so the target interval is ~30 s. With 30 s scenes the
+# sampler yields exactly one representative frame per scene; shorter or longer
+# scenes make it select only a subset or add an extra frame. The E2E fixture
+# therefore fixes 30 s scenes to test all three known scene phrases rather
+# than "whatever subset was sampled".
+E2E_SCENE_SECONDS = 30.0
+E2E_SCENE_COUNT = 3
+E2E_VIDEO_SECONDS = E2E_SCENE_SECONDS * E2E_SCENE_COUNT
+E2E_CUTS_PER_MINUTE = 2.0
+# GigaAM loads weights from a direct URL (not the Hugging Face hub cache), so
+# the E2E route must prove the CPU cache is already warmed before it runs and
+# must never trigger a download.
+GIGAAM_CACHE_SUBDIR = "docling-gigaam"
 
 LOCAL_OCR_BLOCKER_PATTERNS = (
     (
@@ -183,6 +199,14 @@ VIDEO_SCENE_PHRASES = tuple(
     tuple(Phrase(f"video_scene_{scene}_line_{index}", line) for index, line in enumerate(lines, 1))
     for scene, lines in enumerate(VIDEO_SCENES)
 )
+# Loose positive checks for real ASR text (never exact-output requirements).
+E2E_SPEECH_PHRASES = (
+    "проверка распознавания речи",
+    "сцена",
+)
+E2E_SPEECH_PHRASE_OBJECTS = tuple(
+    Phrase(f"speech_{index}", line) for index, line in enumerate(E2E_SPEECH_PHRASES, start=1)
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -240,11 +264,29 @@ def _parser() -> argparse.ArgumentParser:
         help="local OCR CLI used for direct video-frame checks (default: ocr on PATH)",
     )
     parser.add_argument(
+        "--gigaam-cache",
+        type=Path,
+        help=(
+            "prewarmed GigaAM CPU model cache directory (video_e2e needs "
+            f"<cache>/{GIGAAM_CACHE_SUBDIR}/v3_e2e_rnnt.ckpt and "
+            "v3_e2e_rnnt_tokenizer.model). Never downloaded; an incomplete "
+            "cache is a blocker."
+        ),
+    )
+    parser.add_argument(
+        "--video-e2e-language",
+        default="ru",
+        help="spoken language for the video_e2e GigaAM import (default ru)",
+    )
+    parser.add_argument(
         "--only",
         action="append",
         default=[],
         metavar="ROUTE",
-        help="run only these routes: image, scanned_pdf, video (repeatable or comma-separated)",
+        help=(
+            "run only these routes: image, scanned_pdf, video, video_e2e "
+            "(repeatable or comma-separated)"
+        ),
     )
     parser.add_argument(
         "--timeout-seconds",
@@ -707,7 +749,11 @@ def _prepare_audio(
     ffmpeg: Path,
     timeout: float,
     redactor: Any,
+    seconds: float = VIDEO_SECONDS,
+    require_speech: bool = False,
 ) -> tuple[Path, str]:
+    """Return a staged audio track plus an honest source label."""
+
     destination = fixtures_dir / PUBLIC_AUDIO_NAME
     if public_wav is not None:
         if not public_wav.is_file():
@@ -725,7 +771,7 @@ def _prepare_audio(
                 "-i",
                 str(public_wav),
                 "-t",
-                f"{VIDEO_SECONDS:.3f}",
+                f"{seconds:.3f}",
                 "-ar",
                 "16000",
                 "-ac",
@@ -760,7 +806,7 @@ def _prepare_audio(
                 "-i",
                 str(source),
                 "-t",
-                f"{VIDEO_SECONDS:.3f}",
+                f"{seconds:.3f}",
                 "-ar",
                 "16000",
                 "-ac",
@@ -776,7 +822,12 @@ def _prepare_audio(
             source.unlink(missing_ok=True)
         return normalized, f"local_tts:{engine}"
 
-    _write_tone_wav(destination, VIDEO_SECONDS)
+    if require_speech:
+        raise OcrQualifyError(
+            "video_e2e requires speech audio: pass --public-wav (no local TTS "
+            "engine was found, and a tone track cannot exercise ASR)"
+        )
+    _write_tone_wav(destination, seconds)
     return destination, "synthetic_tone"
 
 
@@ -788,6 +839,7 @@ def _generate_video(
     *,
     timeout: float,
     redactor: Any,
+    scene_seconds: float = SCENE_SECONDS,
 ) -> str:
     inputs: list[str] = []
     for scene in scene_paths:
@@ -798,7 +850,7 @@ def _generate_video(
                 "-framerate",
                 str(VIDEO_FPS),
                 "-t",
-                f"{SCENE_SECONDS:.3f}",
+                f"{scene_seconds:.3f}",
                 "-i",
                 str(scene),
             ]
@@ -817,7 +869,7 @@ def _generate_video(
         "-map",
         f"{len(scene_paths)}:a",
         "-t",
-        f"{VIDEO_SECONDS:.3f}",
+        f"{scene_seconds * len(scene_paths):.3f}",
         "-c:a",
         "aac",
         "-b:a",
@@ -869,6 +921,65 @@ def _generate_video(
         return "mpeg4"
 
 
+def _generate_e2e_video(
+    directory: Path,
+    *,
+    public_wav: Path | None,
+    ffmpeg: Path,
+    timeout: float,
+    redactor: Any,
+    font_path: Path | None,
+    notes: list[str],
+) -> tuple[Path, str]:
+    """Build the 30 s-scene E2E video with real or synthesized speech.
+
+    The production sampler uses ``cuts_per_minute=2.0`` (~30 s target), so 30 s
+    scenes give exactly one representative frame per scene.
+    """
+
+    scene_paths: list[Path] = []
+    video_font, _ = _load_font(font_path, 40)
+    for index, (english, russian) in enumerate(VIDEO_SCENES):
+        accent = ((30, 30, 30), (190, 40, 40), (30, 120, 200))[index]
+        scene = _render_page(
+            (english, russian),
+            size=VIDEO_SIZE,
+            font=video_font,
+            banner=VIDEO_STATIC_LINES,
+            accent=accent,
+        )
+        scene_path = directory / f"e2e-scene-{index + 1}.png"
+        scene.save(scene_path, format="PNG")
+        scene_paths.append(scene_path)
+    audio, audio_source = _prepare_audio(
+        directory.parent,
+        directory,
+        public_wav=public_wav,
+        ffmpeg=ffmpeg,
+        timeout=timeout,
+        redactor=redactor,
+        seconds=E2E_VIDEO_SECONDS,
+        require_speech=True,
+    )
+    if audio_source == "public_wav":
+        notes.append("e2e_audio_public_wav")
+    elif audio_source.startswith("local_tts"):
+        notes.append("e2e_audio_local_tts_no_speech_quality_claim")
+    video_path = directory / E2E_VIDEO_NAME
+    codec = _generate_video(
+        ffmpeg,
+        scene_paths,
+        audio,
+        video_path,
+        timeout=timeout,
+        redactor=redactor,
+        scene_seconds=E2E_SCENE_SECONDS,
+    )
+    if codec != "libx264":
+        notes.append("e2e_video_codec_fallback_mpeg4")
+    return video_path, audio_source
+
+
 @dataclass
 class FixtureSet:
     directory: Path
@@ -883,6 +994,10 @@ class FixtureSet:
     pdf_text_layer: dict[str, Any]
     generated: bool
     notes: list[str] = field(default_factory=list)
+    # The E2E video is a distinct 30 s-scene fixture so the production scene
+    # sampler selects exactly one frame per scene.
+    e2e_video: Path | None = None
+    e2e_audio_source: str = "not_generated"
 
 
 def generate_fixtures(
@@ -894,6 +1009,7 @@ def generate_fixtures(
     timeout: float,
     redactor: Any,
     include_video: bool = True,
+    include_e2e_video: bool = False,
 ) -> FixtureSet:
     directory = run_root / FIXTURES_DIR_NAME
     directory.mkdir(parents=True, exist_ok=True)
@@ -921,7 +1037,7 @@ def generate_fixtures(
     if not pdf_text_layer["proven"]:
         notes.append("pdf_text_layer_structural_only")
 
-    if not include_video:
+    if not include_video and not include_e2e_video:
         return FixtureSet(
             directory=directory,
             image=image_path,
@@ -939,6 +1055,32 @@ def generate_fixtures(
     if ffmpeg is None:
         raise OcrDependencyError(
             "video fixture generation needs ffmpeg/ffprobe from --ffmpeg-bin or PATH"
+        )
+    if not include_video:
+        only_e2e_video, only_e2e_audio_source = _generate_e2e_video(
+            directory,
+            public_wav=public_wav,
+            ffmpeg=ffmpeg,
+            timeout=timeout,
+            redactor=redactor,
+            font_path=font_path,
+            notes=notes,
+        )
+        return FixtureSet(
+            directory=directory,
+            image=image_path,
+            pdf=pdf_path,
+            pdf_source=pdf_source,
+            video=None,
+            audio=None,
+            audio_source="not_generated",
+            video_codec="not_generated",
+            font_name=image_font_name or pdf_font_name,
+            pdf_text_layer=pdf_text_layer,
+            generated=True,
+            notes=notes,
+            e2e_video=only_e2e_video,
+            e2e_audio_source=only_e2e_audio_source,
         )
     scene_paths: list[Path] = []
     video_font, video_font_name = _load_font(font_path, 40)
@@ -970,6 +1112,18 @@ def generate_fixtures(
     )
     if video_codec != "libx264":
         notes.append("video_codec_fallback_mpeg4")
+    e2e_video: Path | None = None
+    e2e_audio_source = "not_generated"
+    if include_e2e_video:
+        e2e_video, e2e_audio_source = _generate_e2e_video(
+            directory,
+            public_wav=public_wav,
+            ffmpeg=ffmpeg,
+            timeout=timeout,
+            redactor=redactor,
+            font_path=font_path,
+            notes=notes,
+        )
     return FixtureSet(
         directory=directory,
         image=image_path,
@@ -983,6 +1137,8 @@ def generate_fixtures(
         pdf_text_layer=pdf_text_layer,
         generated=True,
         notes=notes,
+        e2e_video=e2e_video,
+        e2e_audio_source=e2e_audio_source,
     )
 
 
@@ -997,6 +1153,7 @@ def stage_fixtures(
     redactor: Any,
     notes: list[str],
     include_video: bool = True,
+    include_e2e_video: bool = False,
 ) -> FixtureSet:
     if fixtures_dir is None:
         fixtures = generate_fixtures(
@@ -1007,6 +1164,7 @@ def stage_fixtures(
             timeout=timeout,
             redactor=redactor,
             include_video=include_video,
+            include_e2e_video=include_e2e_video,
         )
         notes.append("fixtures_generated")
         notes.extend(fixtures.notes)
@@ -1022,6 +1180,8 @@ def stage_fixtures(
     }
     if include_video:
         expected["video"] = directory / VIDEO_NAME
+    if include_e2e_video:
+        expected["e2e_video"] = directory / E2E_VIDEO_NAME
     for label, path in expected.items():
         if not path.is_file():
             raise OcrQualifyError(f"missing pre-generated fixture: {label}")
@@ -1041,6 +1201,8 @@ def stage_fixtures(
         font_name="provided",
         pdf_text_layer=pdf_text_layer,
         generated=False,
+        e2e_video=expected.get("e2e_video"),
+        e2e_audio_source="provided_fixture" if include_e2e_video else "not_generated",
     )
 
 
@@ -1299,6 +1461,23 @@ class RunContext:
     ffmpeg: Path | None
     ffprobe: Path | None
     fixtures: FixtureSet
+
+
+@dataclass
+class E2EState:
+    output_hash: str | None = None
+
+
+@dataclass(frozen=True)
+class E2EContext:
+    media_import: tuple[str, ...] | None
+    run_root: Path
+    environment: dict[str, str]
+    timeout_seconds: float
+    redactor: Any
+    fixtures: FixtureSet
+    gigaam_cache: Path
+    language: str
 
 
 def _command(spec: ImportRouteSpec, stage: str, context: RunContext) -> list[str]:
@@ -1931,6 +2110,497 @@ def _video_route_safe(context: RunContext) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# E2E video route: media-import import --frame-mode text + GigaAM + Tesseract
+#
+# This is the accepted acceptance route. Unlike ``video`` above (a standalone
+# sampler/OCR comparison), it drives the real production import, reads the
+# manifest picture events produced by Docling's scene sampler, and requires the
+# OCR text recognised by media-import itself. It uses a prewarmed GigaAM CPU
+# cache via an explicit flag/environment and never downloads a model.
+
+
+E2E_VIDEO_SPEC_NAME = "video_e2e"
+
+
+def _e2e_route_route() -> Any:
+    return qual.Route(
+        E2E_VIDEO_SPEC_NAME,
+        str(Path(E2E_VIDEO_NAME)),
+        "synthetic_video_e2e",
+        "media",
+        "media",
+        expected_name=E2E_VIDEO_NAME,
+    )
+
+
+def _e2e_result(stages: dict[str, Any]) -> dict[str, Any]:
+    return qual._route_result(_e2e_route_route(), stages)
+
+
+def _e2e_command(stage: str, context: E2EContext) -> list[str]:
+    if context.media_import is None:
+        raise OcrQualifyError("video_e2e requires --media-import")
+    if context.fixtures.e2e_video is None:
+        raise OcrQualifyError("video_e2e fixture is missing")
+    output_dir = f"corpus-{E2E_VIDEO_SPEC_NAME}"
+    base = [
+        str(context.fixtures.e2e_video),
+        "--vault-root",
+        str(context.run_root),
+        "--output-dir",
+        output_dir,
+        "--cache-dir",
+        str(context.run_root / f"cache-{E2E_VIDEO_SPEC_NAME}"),
+        "--huggingface-cache-dir",
+        str(context.gigaam_cache),
+        "--asr-profile",
+        "off",
+        "--json",
+        "--ocr-language",
+        OCR_LANGUAGE,
+        "--frame-mode",
+        "text",
+        "--language",
+        context.language,
+        "--transcription-provider",
+        "gigaam",
+        "--transcription-policy",
+        "force",
+    ]
+    if stage == "inspect":
+        return [*context.media_import, "inspect", *base]
+    if stage == "dry-run":
+        return [*context.media_import, "import", *base, "--dry-run"]
+    if stage == "confirmed":
+        return [*context.media_import, "import", *base, "--confirmed"]
+    if stage == "validate":
+        return [
+            *context.media_import,
+            "validate",
+            "--output-dir",
+            str(context.run_root / output_dir),
+            "--json",
+        ]
+    if stage == "repeat":
+        return [*context.media_import, "import", *base, "--confirmed", "--resume"]
+    raise ValueError(f"unknown stage: {stage}")
+
+
+def _e2e_inspect_checks(
+    stage: str,
+    payload: dict[str, Any] | None,
+    redactor: Any,
+) -> tuple[dict[str, bool], list[str], list[dict[str, Any]]]:
+    route = _e2e_route_route()
+    checks, reasons, diagnostics = qual._inspect_checks(route, stage, payload, redactor)
+    if payload is not None:
+        items = payload.get("items")
+        if not isinstance(items, list):
+            items = []
+        checks["media_item_listed"] = any(
+            isinstance(item, dict)
+            and Path(str(item.get("source_path") or "")).name == E2E_VIDEO_NAME
+            and item.get("kind") == "media"
+            for item in items
+        )
+        blocked_codes = {
+            "MISSING_OCR_ENGINE",
+            "MISSING_OCR_PACKAGE",
+            "MISSING_DOCLING_GIGAAM",
+            "MISSING_GIGAAM_RUNTIME",
+            "MISSING_MEDIA_BINARY",
+            "MODEL_CACHE_INCOMPLETE",
+        }
+        checks["no_dependency_diagnostics"] = not any(
+            isinstance(item, dict) and item.get("code") in blocked_codes
+            for item in diagnostics
+        )
+    for name, value in checks.items():
+        if not value:
+            reasons.append(f"check_failed:{name}")
+    return checks, reasons, diagnostics
+
+
+def _video_phrase_checks_for_scene(
+    text: str, scene: int
+) -> tuple[dict[str, bool], list[str]]:
+    """Require the static banner and the exact phrases of one scene."""
+
+    combined = (*VIDEO_STATIC_PHRASES, *VIDEO_SCENE_PHRASES[scene])
+    return _phrase_checks(text, combined)
+
+
+def _e2e_manifest_evidence(
+    stage: str,
+    context: E2EContext,
+    previous: E2EState | None,
+) -> tuple[dict[str, bool], list[str], list[dict[str, Any]], list[str], E2EState | None]:
+    route = _e2e_route_route()
+    output_root = context.run_root / f"corpus-{E2E_VIDEO_SPEC_NAME}"
+    checks, reasons, diagnostics, actual_hash = qual._manifest_checks(
+        route,
+        "repeat" if stage == "repeat" else stage,
+        output_root,
+        previous.output_hash if previous else None,
+        context.redactor,
+    )
+    notes: list[str] = []
+    checks.update(
+        {
+            "e2e_route_gigaam": False,
+            "e2e_route_cpu": False,
+            "e2e_frame_mode_text": False,
+            "e2e_ocr_engine_tesseract": False,
+            "e2e_ocr_language_bilingual": False,
+            "e2e_no_external_ocr": False,
+            "e2e_picture_events": False,
+            "e2e_frames_with_text": False,
+            "e2e_sampler_one_frame_per_scene": False,
+            "e2e_static_phrase_every_frame": False,
+            "e2e_scene_phrase_sequence": False,
+            "e2e_frame_text_in_markdown": False,
+        }
+    )
+    manifest_path = output_root / "manifest.json"
+    item: dict[str, Any] | None = None
+    manifest: dict[str, Any] = {}
+    if manifest_path.is_file():
+        try:
+            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            loaded = {}
+        if isinstance(loaded, dict):
+            manifest = loaded
+            items = manifest.get("items")
+            if isinstance(items, list):
+                item = qual._find_item(items, route)
+    if item is not None:
+        raw_config = manifest.get("config")
+        config: dict[str, Any] = raw_config if isinstance(raw_config, dict) else {}
+        checks["e2e_route_gigaam"] = (
+            item.get("transcription_provider") == "gigaam"
+            and item.get("resolved_transcription_provider") == "gigaam"
+        )
+        checks["e2e_route_cpu"] = item.get("resolved_docling_device") == "cpu"
+        checks["e2e_frame_mode_text"] = config.get("frame_mode") == "text"
+        checks["e2e_ocr_engine_tesseract"] = str(
+            config.get("ocr_engine") or ""
+        ).casefold() == OCR_ENGINE
+        language = str(config.get("ocr_language") or "")
+        checks["e2e_ocr_language_bilingual"] = "rus" in language and "eng" in language
+        external = any(
+            str(config.get(key) or "").strip()
+            for key in (
+                "vision_api_url",
+                "vision_api_key",
+                "vision_model",
+                "paddle_vl_server_url",
+                "paddle_vl_model",
+            )
+        )
+        checks["e2e_no_external_ocr"] = not external
+        if stage == "repeat":
+            checks["resume_resumed"] = item.get("resumed") is True
+            checks["resume_output_unchanged"] = bool(
+                previous and previous.output_hash and actual_hash == previous.output_hash
+            )
+            if item.get("resumed") is not True:
+                notes.append("resume_not_recorded")
+
+        ocr_map = item.get("ocr") if isinstance(item.get("ocr"), dict) else {}
+        picture_events = [
+            event
+            for event in (item.get("events") or [])
+            if isinstance(event, dict) and event.get("kind") == "picture"
+        ]
+        checks["e2e_picture_events"] = bool(picture_events)
+        checks["e2e_frames_with_text"] = int(item.get("frames_with_text") or 0) == len(
+            picture_events
+        ) and bool(picture_events)
+        expected_count = E2E_SCENE_COUNT
+        checks["e2e_sampler_one_frame_per_scene"] = len(picture_events) == expected_count
+        if len(picture_events) != expected_count:
+            notes.append(f"sampled_frame_count_{len(picture_events)}")
+
+        # Validate OCR text on each picture event in timestamp order, matching
+        # the scene its timestamp falls into. The banner must be present in
+        # every frame; scene phrases must follow scene order.
+        timed: list[tuple[float, str, str]] = []
+        for event in picture_events:
+            event_id = str(event.get("event_id") or "")
+            raw_track = event.get("track")
+            track: dict[str, Any] = raw_track if isinstance(raw_track, dict) else {}
+            start = track.get("start_time")
+            try:
+                timestamp = float(start) if start is not None else None
+            except (TypeError, ValueError):
+                timestamp = None
+            text = ""
+            recognized = ocr_map.get(event_id) if isinstance(ocr_map, dict) else None
+            if isinstance(recognized, dict):
+                text = str(recognized.get("text") or "")
+            timed.append((timestamp if timestamp is not None else -1.0, event_id, text))
+        timed.sort(key=lambda entry: entry[0])
+
+        static_ok = bool(timed) and all(
+            all(
+                value
+                for name, value in _phrase_checks(text, VIDEO_STATIC_PHRASES)[0].items()
+                if name.startswith("phrase:")
+            )
+            for _, _, text in timed
+        )
+        checks["e2e_static_phrase_every_frame"] = static_ok
+
+        sequence_ok = bool(timed)
+        observed_scenes: list[int] = []
+        for timestamp, _, text in timed:
+            scene = _scene_index_e2e(timestamp)
+            scene_checks, _ = _phrase_checks(text, VIDEO_SCENE_PHRASES[scene])
+            scene_ok = all(
+                value
+                for name, value in scene_checks.items()
+                if name.startswith("phrase:")
+            )
+            if not scene_ok:
+                sequence_ok = False
+                break
+            observed_scenes.append(scene)
+        checks["e2e_scene_phrase_sequence"] = sequence_ok and observed_scenes == list(
+            range(E2E_SCENE_COUNT)
+        )
+
+        raw_output = str(item.get("output_path") or "")
+        if raw_output:
+            artifact = (output_root / raw_output).resolve()
+            if artifact.is_relative_to(output_root.resolve()) and artifact.is_file():
+                content = artifact.read_text(encoding="utf-8", errors="replace")
+                body = qual.FRONTMATTER.sub("", content, count=1)
+                # Split the body at each "### Visual Text" heading so every
+                # sampled scene block is checked on its own, in order. This
+                # fails if one frame's text is missing even when another frame
+                # carries it elsewhere in the document.
+                blocks = _visual_text_blocks(body)
+                markdown_phrase_ok = len(blocks) == len(timed) and bool(blocks)
+                if markdown_phrase_ok:
+                    for (timestamp, _, _), block in zip(timed, blocks, strict=False):
+                        scene = _scene_index_e2e(timestamp)
+                        combined = (*VIDEO_STATIC_PHRASES, *VIDEO_SCENE_PHRASES[scene])
+                        if not all(
+                            value
+                            for name, value in _phrase_checks(block, combined)[0].items()
+                            if name.startswith("phrase:")
+                        ):
+                            markdown_phrase_ok = False
+                            break
+                checks["e2e_frame_text_in_markdown"] = markdown_phrase_ok
+
+        transcript_text = "\n".join(
+            str(event.get("text") or "")
+            for event in (item.get("events") or [])
+            if isinstance(event, dict) and event.get("kind") == "text"
+        )
+        speech_checks, _ = _phrase_checks(transcript_text, E2E_SPEECH_PHRASE_OBJECTS)
+        checks["e2e_transcript_present"] = bool(transcript_text.strip())
+        checks["e2e_speech_phrase_seen"] = any(
+            value for name, value in speech_checks.items() if name.startswith("phrase:")
+        )
+        if transcript_text.strip() and not checks["e2e_speech_phrase_seen"]:
+            notes.append("speech_phrase_not_matched")
+
+    if item is not None and item.get("status") in {
+        "blocked",
+        "failed",
+        "conflict",
+        "unsupported",
+    }:
+        for error in qual._item_error_texts(item):
+            reasons.append(f"item_error:{context.redactor(str(error))[:120]}")
+        diagnostics.extend(qual._classify_item_errors(item, context.redactor))
+    for name, value in checks.items():
+        if not value:
+            reasons.append(f"check_failed:{name}")
+    state = E2EState(output_hash=actual_hash)
+    return checks, reasons, diagnostics, notes, state
+
+
+def _visual_text_blocks(body: str) -> list[str]:
+    """Return the text under each ``### Visual Text`` heading, in order."""
+
+    blocks: list[str] = []
+    current: list[str] | None = None
+    for line in body.splitlines():
+        if line.strip().lower() == "### visual text":
+            if current is not None:
+                blocks.append("\n".join(current).strip())
+            current = []
+            continue
+        if current is not None:
+            if line.startswith("#"):
+                blocks.append("\n".join(current).strip())
+                current = None
+            else:
+                current.append(line)
+    if current is not None:
+        blocks.append("\n".join(current).strip())
+    return [block for block in blocks if block]
+
+
+def _scene_index_e2e(timestamp: float) -> int:
+    index = int(max(0.0, timestamp) // E2E_SCENE_SECONDS)
+    return max(0, min(E2E_SCENE_COUNT - 1, index))
+
+
+def _e2e_check_result(
+    stage: str,
+    outcome: Any,
+    checks: dict[str, bool],
+    reasons: list[str],
+    diagnostics: list[dict[str, Any]],
+) -> tuple[str, list[str]]:
+    reasons = list(dict.fromkeys(reasons))
+    blockers = [item for item in diagnostics if qual._is_blocker(item["code"], route=None)]
+    if outcome is not None and outcome.timed_out:
+        return "fail", [*reasons, "timeout"]
+    allowed = (0, 1) if stage in {"confirmed", "validate", "repeat"} else (0,)
+    passed = all(checks.values())
+    if outcome is not None and outcome.returncode not in allowed:
+        if blockers:
+            return "blocked", reasons or ["nonzero_exit"]
+        return "fail", reasons or ["nonzero_exit"]
+    if not passed:
+        if blockers:
+            return "blocked", reasons
+        return "fail", reasons
+    return "pass", reasons
+
+
+def _run_e2e_stage(
+    stage: str,
+    context: E2EContext,
+    previous: E2EState | None = None,
+) -> tuple[Any, E2EState | None]:
+    command = _e2e_command(stage, context)
+    qual._progress(E2E_VIDEO_SPEC_NAME, stage, "start")
+    try:
+        outcome = qual._execute(
+            command,
+            environment=context.environment,
+            cwd=context.run_root,
+            timeout_seconds=context.timeout_seconds,
+        )
+    except OSError as exc:
+        result = qual.StageResult(
+            stage=stage,
+            status="fail",
+            reasons=["execution_error"],
+            error_hint=context.redactor(str(exc))[:300],
+        )
+        qual._progress(E2E_VIDEO_SPEC_NAME, stage, result.status)
+        return result, None
+    payload = qual._parse_json(outcome.stdout)
+    state: E2EState | None = None
+    notes: list[str] = []
+    try:
+        if stage in {"inspect", "dry-run"}:
+            checks, reasons, diagnostics = _e2e_inspect_checks(
+                stage, payload, context.redactor
+            )
+        elif stage == "validate":
+            checks, reasons, diagnostics = qual._validate_checks(payload)
+        else:
+            checks, reasons, diagnostics, notes, state = _e2e_manifest_evidence(
+                stage, context, previous
+            )
+        diagnostics = [
+            *diagnostics,
+            *qual._classify_blocker_text(f"{outcome.stderr}\n{outcome.stdout}"),
+        ]
+        status, reasons = _e2e_check_result(stage, outcome, checks, reasons, diagnostics)
+        stage_notes = list(dict.fromkeys(notes))
+        if outcome.returncode == 1 and status == "pass":
+            stage_notes.append("nonzero_exit_accepted")
+        if outcome.cleanup and outcome.cleanup.endswith("_unconfirmed"):
+            stage_notes.append("timeout_cleanup_unconfirmed")
+        error_hint = None
+        if status != "pass":
+            error_hint = qual._error_hint(outcome, context.redactor, diagnostics)
+    except Exception as exc:  # Verification must never abort the whole run.
+        status = "fail"
+        checks = {}
+        reasons = ["verification_error"]
+        stage_notes = []
+        diagnostics = []
+        error_hint = context.redactor(f"verification failed: {type(exc).__name__}")[:300]
+        state = None
+    result = qual.StageResult(
+        stage=stage,
+        status=status,
+        exit_code=outcome.returncode,
+        timed_out=outcome.timed_out,
+        wall_seconds=outcome.wall_seconds,
+        checks=checks,
+        reasons=reasons,
+        notes=stage_notes,
+        diagnostics=diagnostics,
+        cleanup=outcome.cleanup,
+        error_hint=error_hint,
+    )
+    qual._progress(
+        E2E_VIDEO_SPEC_NAME,
+        stage,
+        status,
+        exit_code=outcome.returncode,
+        seconds=f"{outcome.wall_seconds:.1f}",
+    )
+    return result, state
+
+
+def _e2e_route(context: E2EContext) -> dict[str, Any]:
+    stages: dict[str, Any] = {}
+    stages["inspect"], _ = _run_e2e_stage("inspect", context)
+    if stages["inspect"].status != "pass":
+        for stage in STAGES[1:]:
+            stages[stage] = _skipped(stage, "inspect_not_passed")
+        return _e2e_result(stages)
+    stages["dry-run"], _ = _run_e2e_stage("dry-run", context)
+    if stages["dry-run"].status != "pass":
+        for stage in STAGES[2:]:
+            stages[stage] = _skipped(stage, "dry_run_not_passed")
+        return _e2e_result(stages)
+    stages["confirmed"], confirmed_state = _run_e2e_stage("confirmed", context)
+    output_dir = context.run_root / f"corpus-{E2E_VIDEO_SPEC_NAME}"
+    if stages["confirmed"].status == "blocked":
+        stages["validate"] = _skipped("validate", "confirmed_import_blocked")
+    elif (output_dir / "manifest.json").is_file():
+        stages["validate"], _ = _run_e2e_stage("validate", context)
+    else:
+        stages["validate"] = _skipped("validate", "missing_manifest")
+    if stages["confirmed"].status == "pass" and stages["validate"].status == "pass":
+        stages["repeat"], _ = _run_e2e_stage(
+            "repeat", context, previous=confirmed_state
+        )
+    else:
+        stages["repeat"] = _skipped("repeat", "prior_stage_not_passed")
+    return _e2e_result(stages)
+
+
+def _e2e_route_safe(context: E2EContext) -> dict[str, Any]:
+    try:
+        return _e2e_route(context)
+    except Exception as exc:
+        stages = {stage: _skipped(stage, "unexpected_error") for stage in STAGES}
+        stages["inspect"] = qual.StageResult(
+            stage="inspect",
+            status="fail",
+            reasons=["unexpected_error"],
+            error_hint=context.redactor(f"route failed: {type(exc).__name__}")[:300],
+        )
+        qual._progress(E2E_VIDEO_SPEC_NAME, "route", "fail", error=type(exc).__name__)
+        return _e2e_result(stages)
+
+
+# ---------------------------------------------------------------------------
 # Environment, versions, summary
 
 
@@ -2073,6 +2743,7 @@ def _build_redactor(
     ffmpeg: Path | None,
     ocr_cli: Path | None,
     public_wav: Path | None,
+    gigaam_cache: Path | None = None,
 ) -> Any:
     values: set[str] = {
         str(run_root),
@@ -2085,11 +2756,13 @@ def _build_redactor(
         PDF_NAME,
         PDF_PAGE_SOURCE_NAME,
         VIDEO_NAME,
+        E2E_VIDEO_NAME,
         PUBLIC_AUDIO_NAME,
+        GIGAAM_CACHE_SUBDIR,
         str(tesseract),
         tesseract.parent.as_posix(),
     }
-    for path in (ffmpeg, ocr_cli, public_wav):
+    for path in (ffmpeg, ocr_cli, public_wav, gigaam_cache):
         if path is not None:
             values.add(str(path))
             values.add(str(path.parent))
@@ -2105,7 +2778,11 @@ def _build_redactor(
     return qual.Redactor(secrets)
 
 
-def _dependency_versions(tesseract: Path, ffmpeg: Path | None) -> dict[str, Any]:
+def _dependency_versions(
+    tesseract: Path,
+    ffmpeg: Path | None,
+    gigaam_cache: Path | None = None,
+) -> dict[str, Any]:
     from importlib import metadata
 
     versions: dict[str, Any] = {
@@ -2113,6 +2790,8 @@ def _dependency_versions(tesseract: Path, ffmpeg: Path | None) -> dict[str, Any]
         "tesseract": _tesseract_version(tesseract),
         "ocr_languages": sorted(_tesseract_languages(tesseract, timeout=30)),
     }
+    if gigaam_cache is not None:
+        versions["gigaam_cache"] = _gigaam_cache_report(gigaam_cache)
     if ffmpeg is not None:
         try:
             completed = subprocess.run(
@@ -2143,6 +2822,62 @@ def _dependency_versions(tesseract: Path, ffmpeg: Path | None) -> dict[str, Any]
         except metadata.PackageNotFoundError:
             versions[package] = None
     return versions
+
+
+def _gigaam_root_candidates(gigaam_cache: Path) -> tuple[Path, Path]:
+    """Return the two roots a warmed GigaAM cache may use.
+
+    GigaAM resolves ``download_root = cache_root / docling-gigaam`` where
+    ``cache_root`` is ``HF_HUB_CACHE`` (if set) or ``HF_HOME/hub``. So the
+    weights can sit under either ``<cache>/docling-gigaam`` or
+    ``<cache>/hub/docling-gigaam`` depending on which cache the operator warmed.
+    """
+
+    return (
+        gigaam_cache / GIGAAM_CACHE_SUBDIR,
+        gigaam_cache / "hub" / GIGAAM_CACHE_SUBDIR,
+    )
+
+
+def _gigaam_cache_report(gigaam_cache: Path) -> dict[str, Any]:
+    present_roots: list[str] = []
+    for root in _gigaam_root_candidates(gigaam_cache):
+        checkpoint = root / "v3_e2e_rnnt.ckpt"
+        tokenizer = root / "v3_e2e_rnnt_tokenizer.model"
+        if checkpoint.is_file() and tokenizer.is_file():
+            present_roots.append(str(root))
+    return {
+        "directory_present": gigaam_cache.is_dir(),
+        "complete": bool(present_roots),
+        "roots": present_roots,
+        "relative_layout": (
+            "hub/docling-gigaam" if present_roots and "/hub/" in present_roots[0]
+            else "docling-gigaam"
+            if present_roots
+            else None
+        ),
+    }
+
+
+def _require_gigaam_cache(gigaam_cache: Path | None) -> dict[str, Any]:
+    """Fail closed before any import so GigaAM never attempts a download."""
+
+    if gigaam_cache is None:
+        raise OcrQualifyError(
+            "video_e2e requires --gigaam-cache pointing at a prewarmed GigaAM "
+            f"CPU cache containing {GIGAAM_CACHE_SUBDIR}/v3_e2e_rnnt.ckpt and "
+            "v3_e2e_rnnt_tokenizer.model"
+        )
+    report = _gigaam_cache_report(gigaam_cache)
+    if not report["complete"]:
+        raise OcrQualifyError(
+            "GigaAM cache is incomplete under --gigaam-cache; expected both "
+            "v3_e2e_rnnt.ckpt and v3_e2e_rnnt_tokenizer.model under "
+            f"{gigaam_cache}/{GIGAAM_CACHE_SUBDIR} or "
+            f"{gigaam_cache}/hub/{GIGAAM_CACHE_SUBDIR}. Prewarm it or pass a "
+            "complete cache directory."
+        )
+    return report
 
 
 def _cleanup_artifacts(run_root: Path) -> list[str]:
@@ -2193,6 +2928,20 @@ def _fixtures_info(fixtures: FixtureSet, routes: list[str]) -> dict[str, Any]:
                 "sha256": qual._output_hash(fixtures.video),
             }
             if fixtures.video is not None
+            else {"generated": False}
+        ),
+        "e2e_video": (
+            {
+                "format": "mp4",
+                "codec": fixtures.video_codec,
+                "duration_seconds": E2E_VIDEO_SECONDS,
+                "scenes": E2E_SCENE_COUNT,
+                "scene_seconds": E2E_SCENE_SECONDS,
+                "cuts_per_minute": E2E_CUTS_PER_MINUTE,
+                "audio_source": fixtures.e2e_audio_source,
+                "sha256": qual._output_hash(fixtures.e2e_video),
+            }
+            if fixtures.e2e_video is not None
             else {"generated": False}
         ),
     }
@@ -2268,17 +3017,20 @@ def run(args: argparse.Namespace) -> int:
     if run_root.exists():
         raise OcrQualifyError("Use a new run root.")
     timeout_seconds = _positive_float(args.timeout_seconds, "timeout_seconds")
+    # video_e2e is opt-in: it needs --media-import plus a prewarmed GigaAM CPU
+    # cache, so a bare run must not demand them. Select it explicitly with
+    # ``--only video_e2e`` (or add it to an explicit list).
     selected = _selected_routes(args.only) or {"image", "scanned_pdf", "video"}
-    unknown = sorted(selected - {"image", "scanned_pdf", "video"})
+    unknown = sorted(selected - {"image", "scanned_pdf", "video", "video_e2e"})
     if unknown:
         raise OcrQualifyError("unknown routes: " + ", ".join(unknown))
     if not selected:
         raise OcrQualifyError("no routes selected")
     media_import: tuple[str, ...] | None = None
-    if selected & {"image", "scanned_pdf"}:
+    if selected & {"image", "scanned_pdf", "video_e2e"}:
         if not args.media_import:
             raise OcrQualifyError(
-                "image/scanned_pdf routes require --media-import "
+                "image/scanned_pdf/video_e2e routes require --media-import "
                 "(or select only video)"
             )
         media_import = qual._resolve_media_import(args.media_import)
@@ -2297,7 +3049,7 @@ def run(args: argparse.Namespace) -> int:
         )
     ffmpeg: Path | None = None
     ffprobe: Path | None = None
-    if "video" in selected:
+    if selected & {"video", "video_e2e"}:
         try:
             ffmpeg, ffprobe = _resolve_ffmpeg(args.ffmpeg_bin)
         except qual.QualifyError as exc:
@@ -2309,6 +3061,12 @@ def run(args: argparse.Namespace) -> int:
         except OcrDependencyError as exc:
             raise OcrQualifyError(str(exc)) from exc
 
+    gigaam_cache: Path | None = None
+    if "video_e2e" in selected:
+        gigaam_cache = args.gigaam_cache.expanduser().resolve() if args.gigaam_cache else None
+        # Fail closed before creating the run root so a download never starts.
+        _require_gigaam_cache(gigaam_cache)
+
     run_root.mkdir(parents=True, exist_ok=False)
     notes: list[str] = []
     redactor = _build_redactor(
@@ -2318,6 +3076,7 @@ def run(args: argparse.Namespace) -> int:
         ffmpeg=ffmpeg,
         ocr_cli=ocr_cli,
         public_wav=args.public_wav,
+        gigaam_cache=gigaam_cache,
     )
     _prepend_tool_path(tesseract, ffmpeg, ocr_cli)
     try:
@@ -2331,6 +3090,7 @@ def run(args: argparse.Namespace) -> int:
             redactor=redactor,
             notes=notes,
             include_video="video" in selected,
+            include_e2e_video="video_e2e" in selected,
         )
         if args.fixtures_dir is not None and args.public_wav is not None:
             notes.append("public_wav_ignored_with_fixtures_dir")
@@ -2353,6 +3113,27 @@ def run(args: argparse.Namespace) -> int:
             ffprobe=ffprobe,
             fixtures=fixtures,
         )
+        e2e_context: E2EContext | None = None
+        if "video_e2e" in selected:
+            assert gigaam_cache is not None
+            e2e_environment = dict(environment)
+            # Point the GigaAM loader at the warmed cache via its explicit
+            # environment and force offline Hugging Face resolution so any
+            # unexpected hub access fails instead of downloading.
+            e2e_environment["HF_HOME"] = str(gigaam_cache)
+            e2e_environment["HF_HUB_CACHE"] = str(gigaam_cache / "hub")
+            e2e_environment["HF_HUB_OFFLINE"] = "1"
+            e2e_environment["TRANSFORMERS_OFFLINE"] = "1"
+            e2e_context = E2EContext(
+                media_import=media_import,
+                run_root=run_root,
+                environment=e2e_environment,
+                timeout_seconds=timeout_seconds,
+                redactor=redactor,
+                fixtures=fixtures,
+                gigaam_cache=gigaam_cache,
+                language=args.video_e2e_language,
+            )
         route_results: list[dict[str, Any]] = []
         if "image" in selected:
             route_results.append(
@@ -2381,12 +3162,14 @@ def run(args: argparse.Namespace) -> int:
             )
         if "video" in selected:
             route_results.append(_video_route_safe(context))
+        if "video_e2e" in selected and e2e_context is not None:
+            route_results.append(_e2e_route_safe(e2e_context))
         fixtures_info = _fixtures_info(fixtures, [result["route"] for result in route_results])
         summary = _build_summary(
             route_results=route_results,
             fixtures=fixtures,
             fixtures_info=fixtures_info,
-            versions=_dependency_versions(tesseract, ffmpeg),
+            versions=_dependency_versions(tesseract, ffmpeg, gigaam_cache),
             notes=notes,
             selected=sorted(selected),
         )

@@ -580,6 +580,535 @@ def test_script_versions_are_plain_ascii() -> None:
     check("script keeps the tesseract rus+eng contract", 'OCR_LANGUAGE = "rus+eng"' in source)
 
 
+
+
+# ---------------------------------------------------------------------------
+# E2E video route (media-import import --frame-mode text + GigaAM + Tesseract)
+
+
+FAKE_E2E_MEDIA_IMPORT = textwrap.dedent(
+    """\
+    #!/usr/bin/env python3
+    import hashlib, json, os, sys
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    args = sys.argv[1:]
+    command = args[0]
+    rest = args[1:]
+
+    def opt(name, default=None):
+        return rest[rest.index(name) + 1] if name in rest else default
+
+    def now():
+        return datetime.now(timezone.utc).isoformat()
+
+    source = Path(rest[0])
+    vault = Path(opt("--vault-root", "."))
+    out = vault / opt("--output-dir", "out")
+    name = source.name
+    fail_mode = os.environ.get("FAKE_E2E_MODE", "")
+
+    STATIC = "Static video banner text\\n\\nКадр видео статичный баннер"
+    SCENES = {
+        9.0: "Video scene one alpha.\\n\\nКадр видео один альфа.",
+        39.0: "Video scene two beta.\\n\\nКадр видео два бета.",
+        68.7: "Video scene three gamma.\\n\\nКадр видео три гамма.",
+    }
+
+    if command == "inspect" or "--dry-run" in rest:
+        payload = {
+            "source": {"kind": "file", "path": str(source)},
+            "counts": {"media": 1},
+            "items": [{"source_path": name, "kind": "media", "extension": ".mp4"}],
+            "diagnostics": [],
+            "would_write": ["index.md", "catalog.md", "manifest.json"],
+            "conflict_groups": [],
+        }
+        if "--dry-run" in rest:
+            payload["dry_run"] = True
+            payload["unresolved_conflicts"] = []
+        print(json.dumps(payload))
+        sys.exit(0)
+
+    if command == "validate":
+        manifest = out / "manifest.json"
+        if not manifest.is_file():
+            print(json.dumps({"status": "failed", "errors": ["missing"], "warnings": []}))
+            sys.exit(2)
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        errors = [] if data.get("validation", {}).get("status") != "failed" else ["failed"]
+        print(json.dumps({"status": "failed" if errors else "clean",
+                          "errors": errors, "warnings": []}))
+        sys.exit(2 if errors else 0)
+
+    out.mkdir(parents=True, exist_ok=True)
+
+    def fail_payload(status, errors):
+        item = {
+            "source_path": name,
+            "kind": "media",
+            "status": status,
+            "errors": errors,
+            "transcription_provider": "gigaam",
+            "resolved_transcription_provider": "gigaam",
+            "resolved_docling_device": "cpu",
+            "events": [],
+            "frame_count": 0,
+            "frames_with_text": 0,
+        }
+        manifest = {
+            "schema_version": 1,
+            "created_at": now(),
+            "updated_at": now(),
+            "config": {"frame_mode": "text", "ocr_engine": "tesseract",
+                        "ocr_language": "rus+eng"},
+            "items": [item],
+            "validation": {"status": "failed", "errors": errors, "warnings": []},
+        }
+        (out / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        print(json.dumps({"message": "blocked"}))
+        sys.exit(3 if status == "blocked" else 2)
+
+    if fail_mode == "gigaam_unavailable":
+        fail_payload("blocked", ["No module named 'docling_gigaam'"])
+    if fail_mode == "cache_incomplete":
+        fail_payload("blocked", ["HF_HUB_OFFLINE is set but the model cache is incomplete"])
+    if fail_mode == "ocr_empty":
+        fail_payload("failed", ["OCR CLI returned empty output"])
+
+    # Successful import. Build events and OCR text per picture, honouring modes.
+    if fail_mode == "wrong_scene_order":
+        timeline = [(9.0, 2), (39.0, 0), (68.7, 1)]
+    elif fail_mode == "missing_static":
+        timeline = [(9.0, 0), (39.0, 1), (68.7, 2)]
+    elif fail_mode == "subset_scenes":
+        timeline = [(9.0, 0), (39.0, 1)]
+    elif fail_mode == "wrong_ocr_engine":
+        timeline = [(9.0, 0), (39.0, 1), (68.7, 2)]
+    else:
+        timeline = [(9.0, 0), (39.0, 1), (68.7, 2)]
+
+    events = []
+    ocr = {}
+    frames_with_text = 0
+    speech = "Это проверка распознавания речи. Сцена один."
+    if fail_mode != "no_transcript":
+        events.append({"event_id": "#/texts/0", "kind": "text", "text": speech,
+                       "track": {"start_time": 0.0, "end_time": 15.0, "voice": None}})
+    for index, (timestamp, scene) in enumerate(timeline):
+        eid = f"#/pictures/{index}"
+        static = "" if fail_mode == "missing_static" else STATIC + "\\n\\n"
+        text = static + SCENES[[9.0, 39.0, 68.7][scene]]
+        if fail_mode == "markdown_missing_scene" and scene == 1:
+            text = STATIC
+        if fail_mode == "english_only" and scene == 0:
+            text = "Static video banner text\\n\\nVideo scene one alpha."
+        ocr[eid] = {"engine": "tesseract", "status": "complete", "flags": [], "text": text}
+        if text.strip():
+            frames_with_text += 1
+        events.append({"event_id": eid, "kind": "picture", "text": "",
+                       "track": {"start_time": timestamp, "end_time": timestamp + 0.001,
+                                  "voice": None}})
+    events.sort(key=lambda e: (e["track"]["start_time"], e["kind"] != "picture"))
+
+    md = out / (source.stem + ".md")
+    lines = ["---", 'importer: "media-import"', "---", "", "# Fixture", "", "## Content", ""]
+    if fail_mode != "no_transcript":
+        lines += [speech, ""]
+    for index, (timestamp, scene) in enumerate(timeline):
+        if fail_mode == "markdown_missing_scene" and scene == 1:
+            lines += ["### Visual Text", "", STATIC, ""]
+            continue
+        lines += [
+            "### Visual Text", "", STATIC, "",
+            SCENES[[9.0, 39.0, 68.7][scene]], "",
+        ]
+    md.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+
+    item = {
+        "source_path": name,
+        "kind": "media",
+        "status": "complete",
+        "errors": [],
+        "transcription_provider": "gigaam",
+        "transcription_model": "v3_e2e_rnnt",
+        "resolved_transcription_provider": "gigaam",
+        "resolved_transcription_model": "v3_e2e_rnnt",
+        "resolved_docling_device": "cpu",
+        "events": events,
+        "frame_count": len(timeline),
+        "frames_with_text": frames_with_text,
+        "ocr": ocr,
+        "output_path": md.name,
+        "output_sha256": hashlib.sha256(md.read_bytes()).hexdigest(),
+    }
+    if "--resume" in rest:
+        item["resumed"] = os.environ.get("FAKE_E2E_RESUME", "1") == "1"
+    config = {
+        "frame_mode": os.environ.get("FAKE_E2E_FRAME_MODE", "text"),
+        "ocr_engine": os.environ.get("FAKE_E2E_ENGINE", "tesseract"),
+        "ocr_language": os.environ.get("FAKE_E2E_LANGUAGE", "rus+eng"),
+        "vision_api_url": os.environ.get("FAKE_E2E_VISION_URL", ""),
+        "paddle_vl_server_url": "",
+    }
+    manifest = {
+        "schema_version": 1,
+        "created_at": now(),
+        "updated_at": now(),
+        "config": config,
+        "items": [item],
+        "validation": {"status": "clean", "errors": [], "warnings": []},
+    }
+    (out / "index.md").write_text("# index\\n", encoding="utf-8")
+    (out / "catalog.md").write_text("# catalog\\n", encoding="utf-8")
+    (out / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    print(json.dumps({"message": "Import completed"}))
+    sys.exit(0)
+    """
+)
+
+
+def write_e2e_fake(tmp: Path) -> Path:
+    path = tmp / "fake_e2e_media_import"
+    path.write_text(FAKE_E2E_MEDIA_IMPORT, encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def _e2e_fixture_set(tmp: Path) -> local.FixtureSet:
+    fixtures = _fixture_set(tmp)
+    e2e = fixtures.directory / local.E2E_VIDEO_NAME
+    e2e.write_bytes(b"\x00" * 32)
+    fixtures.e2e_video = e2e
+    fixtures.e2e_audio_source = "synthetic_tone_test"
+    return fixtures
+
+
+def _e2e_cache(tmp: Path) -> Path:
+    cache = tmp / "gigaam-cache"
+    root = cache / local.GIGAAM_CACHE_SUBDIR
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "v3_e2e_rnnt.ckpt").write_bytes(b"ckpt")
+    (root / "v3_e2e_rnnt_tokenizer.model").write_bytes(b"tok")
+    return cache
+
+
+def _run_e2e_case(
+    tmp: Path, *, mode: str = "", resume: str = "1", env: dict | None = None
+) -> dict:
+    fake = write_e2e_fake(tmp)
+    fixtures = _e2e_fixture_set(tmp)
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "FAKE_E2E_MODE": mode,
+        "FAKE_E2E_RESUME": resume,
+    }
+    if env:
+        environment.update(env)
+    context = local.E2EContext(
+        media_import=(str(fake),),
+        run_root=tmp,
+        environment=environment,
+        timeout_seconds=60,
+        redactor=local.qual.Redactor(()),
+        fixtures=fixtures,
+        gigaam_cache=_e2e_cache(tmp),
+        language="ru",
+    )
+    return local._e2e_route(context)
+
+
+def test_gigaam_cache_guard(tmp: Path) -> None:
+    tmp.mkdir(parents=True, exist_ok=True)
+    # Missing flag is a hard error before any import.
+    try:
+        local._require_gigaam_cache(None)
+    except local.OcrQualifyError:
+        check("video_e2e requires --gigaam-cache", True)
+    else:
+        check("video_e2e requires --gigaam-cache", False)
+
+    incomplete = tmp / "incomplete"
+    (incomplete / local.GIGAAM_CACHE_SUBDIR).mkdir(parents=True)
+    try:
+        local._require_gigaam_cache(incomplete)
+    except local.OcrQualifyError as exc:
+        check("incomplete GigaAM cache is refused", "incomplete" in str(exc), str(exc))
+    else:
+        check("incomplete GigaAM cache is refused", False)
+
+    flat = tmp / "flat"
+    root = flat / local.GIGAAM_CACHE_SUBDIR
+    root.mkdir(parents=True)
+    (root / "v3_e2e_rnnt.ckpt").write_bytes(b"x")
+    (root / "v3_e2e_rnnt_tokenizer.model").write_bytes(b"y")
+    report = local._require_gigaam_cache(flat)
+    check("flat GigaAM cache layout is accepted", report["complete"] is True, str(report))
+
+    hub = tmp / "hub-layout"
+    hub_root = hub / "hub" / local.GIGAAM_CACHE_SUBDIR
+    hub_root.mkdir(parents=True)
+    (hub_root / "v3_e2e_rnnt.ckpt").write_bytes(b"x")
+    (hub_root / "v3_e2e_rnnt_tokenizer.model").write_bytes(b"y")
+    report = local._require_gigaam_cache(hub)
+    check("hub-nested GigaAM cache layout is accepted", report["complete"] is True, str(report))
+
+
+def test_e2e_positive(tmp: Path) -> None:
+    tmp.mkdir(parents=True, exist_ok=True)
+    result = _run_e2e_case(tmp)
+    check("video_e2e positive route passes", result["status"] == "pass", str(result["status"]))
+    stages = result["stages"]
+    check(
+        "video_e2e keeps all stage records",
+        list(stages) == list(local.STAGES),
+        str(list(stages)),
+    )
+    confirmed = stages["confirmed"]
+    expected_checks = {
+        "e2e_route_gigaam",
+        "e2e_route_cpu",
+        "e2e_frame_mode_text",
+        "e2e_ocr_engine_tesseract",
+        "e2e_ocr_language_bilingual",
+        "e2e_no_external_ocr",
+        "e2e_picture_events",
+        "e2e_frames_with_text",
+        "e2e_sampler_one_frame_per_scene",
+        "e2e_static_phrase_every_frame",
+        "e2e_scene_phrase_sequence",
+        "e2e_frame_text_in_markdown",
+    }
+    missing = {name for name in expected_checks if name not in confirmed["checks"]}
+    check("video_e2e confirmed records all evidence checks", not missing, str(missing))
+    check(
+        "video_e2e confirmed checks all true",
+        all(confirmed["checks"].values()),
+        str({k: v for k, v in confirmed["checks"].items() if not v}),
+    )
+    check(
+        "video_e2e repeat records resume and unchanged hash",
+        stages["repeat"]["checks"].get("resume_resumed") is True
+        and stages["repeat"]["checks"].get("resume_output_unchanged") is True,
+        json.dumps(stages["repeat"]["checks"]),
+    )
+
+
+def test_e2e_negatives(tmp: Path) -> None:
+    cases = {
+        "wrong_scene_order": "e2e_scene_phrase_sequence",
+        "missing_static": "e2e_static_phrase_every_frame",
+        "subset_scenes": "e2e_sampler_one_frame_per_scene",
+        "markdown_missing_scene": "e2e_frame_text_in_markdown",
+        "no_transcript": "e2e_transcript_present",
+    }
+    for mode, expected_failed_check in cases.items():
+        base = tmp / f"run-{mode}"
+        base.mkdir(parents=True, exist_ok=True)
+        result = _run_e2e_case(base, mode=mode)
+        check(
+            f"video_e2e {mode} fails the route",
+            result["status"] == "fail",
+            str(result["status"]),
+        )
+        confirmed_checks = result["stages"]["confirmed"]["checks"]
+        check(
+            f"video_e2e {mode} fails {expected_failed_check}",
+            confirmed_checks.get(expected_failed_check) is False,
+            str(confirmed_checks.get(expected_failed_check)),
+        )
+
+    # A non-tesseract engine, a fallback frame mode, and an external endpoint
+    # must each fail their specific config check.
+    env_cases = {
+        "wrong_engine": ({"FAKE_E2E_ENGINE": "easyocr"}, "e2e_ocr_engine_tesseract"),
+        "wrong_frame_mode": ({"FAKE_E2E_FRAME_MODE": "none"}, "e2e_frame_mode_text"),
+        "vision_endpoint": (
+            {"FAKE_E2E_VISION_URL": "https://example.invalid"},
+            "e2e_no_external_ocr",
+        ),
+    }
+    for mode, (env, expected_failed_check) in env_cases.items():
+        base = tmp / f"run-{mode}"
+        base.mkdir(parents=True, exist_ok=True)
+        result = _run_e2e_case(base, env=env)
+        check(
+            f"video_e2e {mode} fails the route",
+            result["status"] == "fail",
+            str(result["status"]),
+        )
+        check(
+            f"video_e2e {mode} fails {expected_failed_check}",
+            result["stages"]["confirmed"]["checks"].get(expected_failed_check) is False,
+            str(result["stages"]["confirmed"]["checks"].get(expected_failed_check)),
+        )
+
+    # Missing resume flag must fail the repeat stage.
+    base = tmp / "run-no-resume"
+    base.mkdir(parents=True, exist_ok=True)
+    result = _run_e2e_case(base, resume="0")
+    repeat = result["stages"]["repeat"]
+    check(
+        "video_e2e missing resume fails repeat",
+        repeat["status"] == "fail",
+        json.dumps(repeat),
+    )
+    check(
+        "video_e2e missing resume records a reason",
+        any("resume_resumed" in reason for reason in repeat["reasons"]),
+        str(repeat["reasons"]),
+    )
+
+
+def test_e2e_blockers(tmp: Path) -> None:
+    for mode, code in (
+        ("gigaam_unavailable", "MISSING_DOCLING_GIGAAM"),
+        ("cache_incomplete", "MODEL_CACHE_INCOMPLETE"),
+    ):
+        base = tmp / f"run-{mode}"
+        base.mkdir(parents=True, exist_ok=True)
+        result = _run_e2e_case(base, mode=mode)
+        # A dependent-item blocker must be reported as blocked (host dependency),
+        # not as an unexplained failure.
+        check(
+            f"video_e2e {mode} is blocked",
+            result["status"] == "blocked",
+            str(result["status"]),
+        )
+        codes = {blocker["code"] for blocker in result["blockers"]}
+        check(
+            f"video_e2e {mode} reports {code}",
+            code in codes,
+            str(codes),
+        )
+
+
+def test_visual_text_blocks_split() -> None:
+    body = (
+        "intro\n\n### Visual Text\n\nStatic video banner text\n\n"
+        "Кадр видео статичный баннер\n\nVideo scene one alpha.\n\n"
+        "Кадр видео один альфа.\n\n### Visual Text\n\n"
+        "Static video banner text\n\nКадр видео статичный баннер\n"
+    )
+    blocks = local._visual_text_blocks(body)
+    check("visual text blocks split per heading", len(blocks) == 2, str(blocks))
+    check(
+        "first block keeps its scene text",
+        "video scene one alpha" in local._normalize_text(blocks[0]),
+        blocks[0][:60],
+    )
+    check(
+        "second block lacks the scene text",
+        "video scene one alpha" not in local._normalize_text(blocks[1]),
+        blocks[1][:60],
+    )
+
+
+def test_e2e_duplicate_scene_elsewhere_still_fails_markdown_block(tmp: Path) -> None:
+    # If the middle scene block is missing but the same phrase appears in
+    # another block, the per-block check must still fail the route.
+    base = tmp / "run-dup"
+    base.mkdir(parents=True, exist_ok=True)
+    # Patch the fake's Markdown by running it once and editing in-place is
+    # complex; instead assert the checker on a synthetic manifest directly.
+    fixtures = _e2e_fixture_set(base)
+    output = base / f"corpus-{local.E2E_VIDEO_SPEC_NAME}"
+    output.mkdir(parents=True, exist_ok=True)
+    static = "Static video banner text\n\nКадр видео статичный баннер"
+    scene_text = {
+        9.0: "Video scene one alpha.\n\nКадр видео один альфа.",
+        42.0: "Video scene two beta.\n\nКадр видео два бета.",
+        68.7: "Video scene three gamma.\n\nКадр видео три гамма.",
+    }
+    # Markdown: block 1 correct, block 2 reuses scene one (wrong), block 3 correct.
+    md = output / "scenes-e2e.md"
+    md.write_text(
+        "---\nimporter: \"media-import\"\n---\n\n# x\n\n## Content\n\n"
+        f"### Visual Text\n\n{static}\n\n{scene_text[9.0]}\n\n"
+        f"### Visual Text\n\n{static}\n\n{scene_text[9.0]}\n\n"
+        f"### Visual Text\n\n{static}\n\n{scene_text[68.7]}\n",
+        encoding="utf-8",
+    )
+    events = []
+    ocr = {}
+    for index, timestamp in enumerate([9.0, 42.0, 68.7]):
+        eid = f"#/pictures/{index}"
+        ocr[eid] = {"engine": "tesseract", "status": "complete", "flags": [],
+                    "text": static + "\n\n" + scene_text[timestamp]}
+        events.append({"event_id": eid, "kind": "picture", "text": "",
+                       "track": {"start_time": timestamp, "end_time": timestamp + 0.001,
+                                  "voice": None}})
+    now = "2026-12-05T15:00:00+00:00"
+    (output / "manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "created_at": now,
+                "updated_at": now,
+                "config": {"frame_mode": "text", "ocr_engine": "tesseract",
+                           "ocr_language": "rus+eng"},
+                "items": [
+                    {
+                        "source_path": local.E2E_VIDEO_NAME,
+                        "kind": "media",
+                        "status": "complete",
+                        "transcription_provider": "gigaam",
+                        "resolved_transcription_provider": "gigaam",
+                        "resolved_docling_device": "cpu",
+                        "events": events,
+                        "frame_count": 3,
+                        "frames_with_text": 3,
+                        "ocr": ocr,
+                        "output_path": md.name,
+                        "output_sha256": local.qual._output_hash(md),
+                    }
+                ],
+                "validation": {"status": "clean", "errors": [], "warnings": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    context = local.E2EContext(
+        media_import=("true",),
+        run_root=base,
+        environment={},
+        timeout_seconds=10,
+        redactor=local.qual.Redactor(()),
+        fixtures=fixtures,
+        gigaam_cache=_e2e_cache(base),
+        language="ru",
+    )
+    checks, _, _, _, _ = local._e2e_manifest_evidence("confirmed", context, None)
+    # The manifest frame OCR is correct, so the sequence check passes; the
+    # imported Markdown block for scene two is wrong and must fail.
+    check(
+        "duplicate-scene markdown still fails frame_text_in_markdown",
+        checks.get("e2e_frame_text_in_markdown") is False,
+        str(checks.get("e2e_frame_text_in_markdown")),
+    )
+    check(
+        "manifest scene sequence itself is correct",
+        checks.get("e2e_scene_phrase_sequence") is True,
+        str(checks.get("e2e_scene_phrase_sequence")),
+    )
+
+
+def test_e2e_fixture_generation_is_optional(tmp: Path) -> None:
+    # include_e2e_video with include_video False must still require ffmpeg but
+    # not build the standalone video. This is validated by inspecting the code
+    # path decision rather than generating real media.
+    source = (HERE / "qualify_local_ocr_windows.py").read_text(encoding="utf-8")
+    check(
+        "fixture generation supports e2e without standalone video",
+        "if not include_video and not include_e2e_video:" in source,
+    )
+    check(
+        "e2e fixture uses 30s scenes",
+        "E2E_SCENE_SECONDS = 30.0" in source,
+    )
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path(raw)
@@ -591,6 +1120,13 @@ def main() -> int:
         test_end_to_end_evidence(tmp / "e2e")
         test_resume_not_recorded_fails(tmp / "resume")
         test_stage_fixtures_refuses_text_pdf(tmp / "text-layer")
+        test_gigaam_cache_guard(tmp / "gigaam")
+        test_e2e_positive(tmp / "e2e-positive")
+        test_e2e_negatives(tmp / "e2e-negatives")
+        test_e2e_blockers(tmp / "e2e-blockers")
+        test_visual_text_blocks_split()
+        test_e2e_duplicate_scene_elsewhere_still_fails_markdown_block(tmp / "e2e-dup")
+        test_e2e_fixture_generation_is_optional(tmp / "e2e-fixtures")
         test_script_versions_are_plain_ascii()
     print()
     print(f"{PASS} passed, {FAIL} failed")
