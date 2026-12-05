@@ -1244,6 +1244,115 @@ def test_e2e_duplicate_scene_elsewhere_still_fails_markdown_block(tmp: Path) -> 
     )
 
 
+def test_e2e_scene_timestamps_rejected(tmp: Path) -> None:
+    # Missing, non-finite, negative, or out-of-range scene timestamps must be
+    # rejected outright rather than silently clamped into a scene.
+    bad_values = {
+        "negative": -2.0,
+        "nan": float("nan"),
+        "inf": float("inf"),
+        "beyond_video": local.E2E_VIDEO_SECONDS + 5.0,
+    }
+    for label, bad_start in bad_values.items():
+        base = tmp / label
+        base.mkdir(parents=True, exist_ok=True)
+        checks = _e2e_manifest_with_timestamps(base, [9.0, bad_start, 68.7])
+        check(
+            f"e2e {label} timestamp fails the route",
+            checks.get("e2e_picture_timestamps_valid") is False,
+            str(checks.get("e2e_picture_timestamps_valid")),
+        )
+        check(
+            f"e2e {label} timestamp blocks scene checks",
+            checks.get("e2e_scene_phrase_sequence") is False,
+            str(checks.get("e2e_scene_phrase_sequence")),
+        )
+
+    # A picture event without any start_time must also fail closed.
+    base = tmp / "missing"
+    base.mkdir(parents=True, exist_ok=True)
+    checks = _e2e_manifest_with_timestamps(base, [9.0, None, 68.7])
+    check(
+        "e2e missing timestamp fails the route",
+        checks.get("e2e_picture_timestamps_valid") is False,
+        str(checks.get("e2e_picture_timestamps_valid")),
+    )
+
+
+def _e2e_manifest_with_timestamps(base: Path, starts: list) -> dict:
+    fixtures = _e2e_fixture_set(base)
+    output = base / f"corpus-{local.E2E_VIDEO_SPEC_NAME}"
+    output.mkdir(parents=True, exist_ok=True)
+    static = "Static video banner text\n\nКадр видео статичный баннер"
+    scenes = {
+        0: "Video scene one alpha.\n\nКадр видео один альфа.",
+        1: "Video scene two beta.\n\nКадр видео два бета.",
+        2: "Video scene three gamma.\n\nКадр видео три гамма.",
+    }
+    md = output / "scenes-e2e.md"
+    md.write_text(
+        "---\nimporter: \"media-import\"\n---\n\n# x\n\n## Content\n\n"
+        + "".join(
+            f"### Visual Text\n\n{static}\n\n{scenes[index]}\n\n"
+            for index in range(len(starts))
+        ),
+        encoding="utf-8",
+    )
+    events = []
+    ocr = {}
+    for index, start in enumerate(starts):
+        eid = f"#/pictures/{index}"
+        ocr[eid] = {"engine": "tesseract", "status": "complete", "flags": [],
+                    "text": static + "\n\n" + scenes[index]}
+        track: dict = {"voice": None}
+        if start is not None:
+            track["start_time"] = start
+            track["end_time"] = start + 0.001
+        events.append({"event_id": eid, "kind": "picture", "text": "", "track": track})
+    now = "2026-12-05T15:00:00+00:00"
+    (output / "manifest.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "created_at": now,
+                "updated_at": now,
+                "config": {"frame_mode": "text", "ocr_engine": "tesseract",
+                           "ocr_language": "rus+eng"},
+                "items": [
+                    {
+                        "source_path": local.E2E_VIDEO_NAME,
+                        "kind": "media",
+                        "status": "complete",
+                        "transcription_provider": "gigaam",
+                        "resolved_transcription_provider": "gigaam",
+                        "resolved_docling_device": "cpu",
+                        "events": events,
+                        "frame_count": len(starts),
+                        "frames_with_text": len(starts),
+                        "ocr": ocr,
+                        "output_path": md.name,
+                        "output_sha256": local.qual._output_hash(md),
+                    }
+                ],
+                "validation": {"status": "clean", "errors": [], "warnings": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    context = local.E2EContext(
+        media_import=("true",),
+        run_root=base,
+        environment={},
+        timeout_seconds=10,
+        redactor=local.qual.Redactor(()),
+        fixtures=fixtures,
+        gigaam_cache=_e2e_cache(base),
+        language="ru",
+    )
+    checks, _, _, _, _ = local._e2e_manifest_evidence("confirmed", context, None)
+    return checks
+
+
 def test_e2e_fixture_generation_is_optional(tmp: Path) -> None:
     # include_e2e_video with include_video False must still require ffmpeg but
     # not build the standalone video. This is validated by inspecting the code
@@ -1281,6 +1390,7 @@ def main() -> int:
         test_e2e_blockers(tmp / "e2e-blockers")
         test_visual_text_blocks_split()
         test_e2e_duplicate_scene_elsewhere_still_fails_markdown_block(tmp / "e2e-dup")
+        test_e2e_scene_timestamps_rejected(tmp / "e2e-ts")
         test_e2e_fixture_generation_is_optional(tmp / "e2e-fixtures")
         test_script_versions_are_plain_ascii()
     print()

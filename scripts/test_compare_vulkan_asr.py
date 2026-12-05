@@ -673,6 +673,78 @@ def main() -> int:
             limited["devices"]["vulkan"]["runs"][0]["clips_attempted"] == 1,
         )
 
+        # --- Provenance: verified pins vs. labeled-only ---
+        set_env(FAKE_SLEEP_VULKAN="0.01", FAKE_SLEEP_CPU="0.25")
+        try:
+            engine_digest = hashlib.sha256(engine.read_bytes()).hexdigest()
+            code, pinned = run_main(
+                base_args(engine, clips, model, tmp / "pinned.json")
+                + [
+                    "--build-note",
+                    "whisper.cpp v1.9.6 96ec4d9",
+                    "--model-sha256",
+                    digest,
+                    "--engine-sha256",
+                    engine_digest,
+                ]
+            )
+        finally:
+            clear_env("FAKE_SLEEP_VULKAN", "FAKE_SLEEP_CPU")
+        assert pinned is not None
+        check(
+            "build provenance records engine hash",
+            pinned["inputs"]["engine_sha256"] == engine_digest,
+        )
+        check(
+            "matching build pin is verified",
+            pinned["inputs"]["build"]["engine_sha256_pinned"] is True,
+            str(pinned["inputs"]["build"]),
+        )
+        check(
+            "matching build pin is labeled verified",
+            pinned["inputs"]["build"]["provenance"] == "verified",
+            str(pinned["inputs"]["build"]),
+        )
+        code, wrong_pin = run_main(
+            base_args(engine, clips, model, tmp / "pin-mismatch.json")
+            + ["--engine-sha256", "0" * 64]
+        )
+        check("engine pin mismatch exits 3", code == 3, str(code))
+
+        set_env(FAKE_SLEEP_VULKAN="0.01", FAKE_SLEEP_CPU="0.25")
+        try:
+            code, labeled = run_main(
+                base_args(engine, clips, model, tmp / "labeled.json")
+                + ["--build-note", "unverified local build"]
+            )
+        finally:
+            clear_env("FAKE_SLEEP_VULKAN", "FAKE_SLEEP_CPU")
+        assert labeled is not None
+        check(
+            "unpinned build is labeled, not verified",
+            labeled["inputs"]["build"]["provenance"] == "labeled_only"
+            and labeled["inputs"]["build"]["engine_sha256_pinned"] is False,
+            str(labeled["inputs"]["build"]),
+        )
+        check(
+            "unpinned build is flagged in warnings",
+            any("provenance" in warning for warning in labeled["warnings"]),
+            str(labeled["warnings"]),
+        )
+
+        # --- Atomic report write: a failing write leaves no partial summary ---
+        atomic_dir = tmp / "atomic"
+        atomic_dir.mkdir()
+        target = atomic_dir / "summary.json"
+        target.write_text("preexisting", encoding="utf-8")
+        vulkan._write_report(target, {"ok": True})
+        check(
+            "report write replaces atomically",
+            json.loads(target.read_text(encoding="utf-8")) == {"ok": True}
+            and not list(atomic_dir.glob("*.tmp")),
+            str(list(atomic_dir.iterdir())),
+        )
+
     clear_env("FAKE_TIMINGS_BLOCK")
     print(f"\n{PASS} passed, {FAIL} failed")
     return 0 if FAIL == 0 else 1

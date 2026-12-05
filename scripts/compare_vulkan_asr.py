@@ -616,6 +616,11 @@ def run(args):
     model_sha = _sha256(args.model)
     if args.model_sha256 and args.model_sha256.lower() != model_sha:
         raise ValueError("model SHA-256 does not match --model-sha256")
+    engine_sha_pinned = False
+    if args.engine_sha256:
+        if args.engine_sha256.lower() != engine_sha:
+            raise ValueError("engine SHA-256 does not match --engine-sha256")
+        engine_sha_pinned = True
     clips = _load_clips(args.clips, args.limit)
     if not clips:
         raise ValueError("no clips selected")
@@ -692,6 +697,19 @@ def run(args):
             "a timed repetition did not confirm its device route; treat its timing "
             "as unverified"
         )
+    build_provenance = {
+        "engine_sha256_pinned": engine_sha_pinned,
+        "model_sha256_pinned": bool(args.model_sha256),
+        "build_note": args.build_note or None,
+        "provenance": (
+            "verified" if engine_sha_pinned and args.model_sha256 else "labeled_only"
+        ),
+    }
+    if build_provenance["provenance"] != "verified":
+        warnings.append(
+            "build/input provenance is labeled only; pass --engine-sha256 and "
+            "--model-sha256 to verify pinned hashes"
+        )
 
     return {
         "script": "compare_vulkan_asr",
@@ -713,6 +731,7 @@ def run(args):
             "model_sha256": model_sha,
             "model_sha256_pinned": bool(args.model_sha256),
             "build_note": args.build_note or None,
+            "build": build_provenance,
             "clips": len(clips),
             "clips_sha256": [data.get("sha256") for _, data in clips],
             "clips_ok": True,
@@ -768,6 +787,11 @@ def _parser():
     parser.add_argument("--min-transcript-words", type=int, default=1)
     parser.add_argument("--model-sha256", default="")
     parser.add_argument(
+        "--engine-sha256",
+        default="",
+        help="expected SHA-256 of the engine binary; verifies pinned build provenance",
+    )
+    parser.add_argument(
         "--build-note",
         default="",
         help="recorded verbatim, e.g. whisper.cpp tag, Vulkan SDK and MSVC versions",
@@ -781,6 +805,24 @@ def _parser():
     parser.add_argument("--fail-on-gate", action="store_true")
     parser.add_argument("--version", action="version", version=SCRIPT_VERSION)
     return parser
+
+
+def _write_report(destination, summary):
+    """Write the report atomically so a failure never leaves a partial summary.
+
+    The bytes go to a sibling temp file first and are then moved into place with
+    ``os.replace``. A crash mid-write cannot leave a truncated JSON report.
+    """
+
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    temporary = destination.with_name(destination.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as output:
+        output.write(payload)
+        output.flush()
+        os.fsync(output.fileno())
+    os.replace(temporary, destination)
 
 
 def main(argv=None):
@@ -803,9 +845,7 @@ def main(argv=None):
     except Exception as exc:  # Keep unexpected failures redacted.
         print(f"compare_vulkan_asr: internal error ({type(exc).__name__})", file=sys.stderr)
         return 3
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("x", encoding="utf-8") as output:
-        output.write(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    _write_report(destination, summary)
     print(json.dumps(summary, ensure_ascii=True))
     if summary["devices"]["vulkan"]["failed_runs"] or summary["devices"]["cpu"]["failed_runs"]:
         return 2

@@ -194,10 +194,14 @@ qualify full-import acceleration or propose a GPU integration. See the
 A separate experiment compares one pinned native `whisper.cpp` build's Vulkan
 route against the same executable's CPU negative control (`--no-gpu`). The
 [same-build experiment ticket](../.scratch/windows-vulkan-asr/issues/01-same-build-experiment.md)
-records diagnostic smoke results. The full 20-utterance FLEURS comparison is
-still pending and is the qualification gate. No integration, GPU default,
-profile change, or release follows from this experiment. The pinned build is
-v1.9.6, commit `96ec4d9823e9d0211944172da35f9f29134af990`.
+has now run the full 20-utterance FLEURS comparison: 3/3 warm repetitions passed
+on both devices with operation-level offload proven, CPU median **162.023 s**
+vs Vulkan median **132.086 s** (an **18.477%** reduction), and WER 7.744% → 7.071%.
+The reduction missed the predeclared 20% threshold, so the experiment did **not**
+qualify full-import acceleration. Treat this as the closed result of the
+same-build experiment, not an open gate; no integration, GPU default, profile
+change, or release follows from it. The pinned build is v1.9.6, commit
+`96ec4d9823e9d0211944172da35f9f29134af990`.
 
 Both routes run the same weights and decode settings on the public FLEURS
 `clips/` directory from

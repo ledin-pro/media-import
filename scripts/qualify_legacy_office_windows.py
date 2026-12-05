@@ -336,12 +336,19 @@ def marker_png() -> bytes:
     )
 
 
-def _cfb_entries(data: bytes) -> tuple[list[str], list[str]]:
+def _cfb_entries(data: bytes) -> tuple[list[str], dict[str, int]]:
     if len(data) < 512 or not data.startswith(CFB_MAGIC):
         raise LegacyQualifyError("not a Compound File Binary container")
+    major_version = struct.unpack_from("<H", data, 26)[0]
     sector_shift = struct.unpack_from("<H", data, 30)[0]
     if sector_shift not in (9, 12):
         raise LegacyQualifyError("unsupported CFB sector size")
+    # The sector size must agree with the major version: version 3 is 512-byte
+    # sectors, version 4 is 4096-byte sectors. A mismatch means the geometry is
+    # inconsistent, so refuse it instead of reading sectors at the wrong offset.
+    expected_shift = 9 if major_version == 3 else 12 if major_version == 4 else None
+    if expected_shift is None or sector_shift != expected_shift:
+        raise LegacyQualifyError("inconsistent CFB sector geometry")
     sector = 1 << sector_shift
     fat_sector_count = struct.unpack_from("<I", data, 44)[0]
     first_directory = struct.unpack_from("<I", data, 48)[0]
@@ -397,11 +404,14 @@ def _cfb_entries(data: bytes) -> tuple[list[str], list[str]]:
             entries.append((name, obj_type))
         current = fat[current]
     names = [name for name, _ in entries]
-    return names, names
+    types = dict(entries)
+    return names, types
 
 
 def _sector_offset(sector_id: int, sector: int) -> int:
-    return 512 + sector_id * sector
+    # Sector #0 begins one header sector into the file: 512 bytes for version 3
+    # and 4096 bytes for version 4 (the 512-byte header is zero-padded).
+    return sector + sector_id * sector
 
 
 def verify_legacy_fixture_bytes(data: bytes, extension: str) -> FixtureEvidence:
@@ -425,11 +435,16 @@ def verify_legacy_fixture_bytes(data: bytes, extension: str) -> FixtureEvidence:
             sha256=sha256,
             reason="not_cfb",
         )
-    names, _ = _cfb_entries(data)
+    names, types = _cfb_entries(data)
     macros = tuple(
         name for name in names if any(marker in name.casefold() for marker in FORBIDDEN_STORAGES)
     )
-    module_present = any(name.casefold() == spec.module.casefold() for name in names)
+    # The module entry must be an actual stream (object type 2); a storage of the
+    # same name does not hold the document body.
+    module_present = any(
+        name.casefold() == spec.module.casefold() and types.get(name) == 2
+        for name in names
+    )
     reason = None
     if macros:
         reason = "macro_or_embedded_storage"
