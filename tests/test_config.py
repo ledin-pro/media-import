@@ -202,6 +202,22 @@ def test_ebook_format_preference_defaults_and_supports_custom_env_value(tmp_path
     assert custom.ebook_format_preference == ("mobi", "epub")
 
 
+def test_ebook_format_preference_accepts_a_json_array(tmp_path: Path) -> None:
+    # A JSON config file supplies a list, which must normalize like the
+    # comma-separated environment value rather than raise a ConfigError.
+    config = load_config(
+        overrides={
+            "source": str(tmp_path),
+            "vault_root": tmp_path / "vault",
+            "output_dir": "out",
+            "ebook_format_preference": ["mobi", "EPUB"],
+        },
+        environ={},
+    )
+
+    assert config.ebook_format_preference == ("mobi", "epub")
+
+
 def test_huggingface_cache_dir_defaults_and_supports_custom_env_value(tmp_path: Path) -> None:
     default = load_config(
         overrides={

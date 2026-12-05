@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 from ebook_helpers import make_fb2
-from pro.ledin.docling_ebook import OcrImageResult
 
+from pro.ledin.docling_ebook import OcrImageResult
 from pro.ledin.media_import.config import Config
 from pro.ledin.media_import.ebook_documents import convert_ebook_document
 
@@ -54,7 +54,6 @@ def test_skip_ebook_has_no_asset_payloads(tmp_path: Path) -> None:
 
 def test_ocr_ebook_uses_resumable_transform(tmp_path: Path, monkeypatch) -> None:
     import pro.ledin.docling_ebook
-
     from pro.ledin.media_import.platform_support import ebook_ocr_unsupported_on_windows
 
     # Upstream 0.2.x cannot fsync a checkpoint directory on Windows, so ebook OCR

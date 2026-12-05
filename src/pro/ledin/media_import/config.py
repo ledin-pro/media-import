@@ -128,7 +128,7 @@ def _ebook_format_preference(value: Any) -> tuple[str, ...]:
         return EBOOK_FORMAT_PREFERENCE
     if isinstance(value, str):
         raw_values = value.split(",")
-    elif isinstance(value, (list, tuple)):
+    elif isinstance(value, list | tuple):
         raw_values = list(value)
     else:
         raise ConfigError(
