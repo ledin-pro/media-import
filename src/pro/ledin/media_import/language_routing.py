@@ -5,7 +5,6 @@ import io
 import json
 import math
 import platform
-import subprocess
 import tempfile
 import wave
 from collections import Counter, defaultdict
@@ -15,9 +14,18 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
+from .asr_profile import (
+    AsrProfileDeviceError,
+    ProfileApplication,
+    ProfileStatus,
+    apply_profile,
+    branch_for,
+    profile_status,
+)
 from .config import Config
 from .environment import gigaam_route_available
 from .paths import atomic_write
+from .subprocesses import run_quiet
 
 DETECTOR_VERSION = "whisper-base-v2"
 DETECTION_MODEL = "base"
@@ -88,7 +96,7 @@ def _sample_starts(duration: float) -> list[float]:
 
 
 def _probe_duration(source: Path | str) -> float:
-    result = subprocess.run(
+    result = run_quiet(
         [
             "ffprobe",
             "-v",
@@ -99,9 +107,6 @@ def _probe_duration(source: Path | str) -> float:
             "default=noprint_wrappers=1:nokey=1",
             str(source),
         ],
-        capture_output=True,
-        check=False,
-        text=True,
         timeout=60,
     )
     if result.returncode != 0:
@@ -116,7 +121,7 @@ def _probe_duration(source: Path | str) -> float:
 
 
 def _extract_sample(source: Path | str, start: float, duration: float) -> bytes:
-    result = subprocess.run(
+    result = run_quiet(
         [
             "ffmpeg",
             "-nostdin",
@@ -141,13 +146,11 @@ def _extract_sample(source: Path | str, start: float, duration: float) -> bytes:
             "wav",
             "pipe:1",
         ],
-        capture_output=True,
-        check=False,
         timeout=120,
     )
     if result.returncode != 0:
         return b""
-    return result.stdout
+    return bytes(result.stdout)
 
 
 def _usable_wav(payload: bytes) -> bool:
@@ -282,10 +285,22 @@ class WhisperLanguageDetector:
 
 @contextmanager
 def _sample_file(payload: bytes) -> Iterator[Any]:
-    with tempfile.NamedTemporaryFile(suffix=".wav") as handle:
+    """Yield a closed-on-Windows temporary WAV path for the ASR backend.
+
+    `NamedTemporaryFile` cannot be reopened by name on Windows while its handle
+    is open, and both Whisper loaders open the path themselves. The file is
+    therefore written, flushed, and closed before the backend reads it, then
+    removed in `finally`.
+    """
+
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as handle:
+        path = Path(handle.name)
         handle.write(payload)
         handle.flush()
-        yield handle
+    try:
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def _detect_with_mlx(
@@ -306,8 +321,8 @@ def _detect_with_mlx(
     model = load_model(model_path)
     probabilities: list[Mapping[str, float]] = []
     for payload in samples:
-        with _sample_file(payload) as handle:
-            audio = pad_or_trim(load_audio(handle.name))
+        with _sample_file(payload) as sample_path:
+            audio = pad_or_trim(load_audio(str(sample_path)))
         mel = log_mel_spectrogram(audio, n_mels=model.dims.n_mels)
         _, sample_probabilities = detect_language(model, mel)
         if isinstance(sample_probabilities, list):
@@ -328,8 +343,8 @@ def _detect_with_native_whisper(
     )
     probabilities: list[Mapping[str, float]] = []
     for payload in samples:
-        with _sample_file(payload) as handle:
-            audio = whisper.load_audio(handle.name)
+        with _sample_file(payload) as sample_path:
+            audio = whisper.load_audio(str(sample_path))
         audio = whisper.pad_or_trim(audio)
         mel = whisper.log_mel_spectrogram(
             audio,
@@ -474,11 +489,17 @@ def resolve_media_route(
     media_sha256: str | None = None,
     reusable_vtt: bool = False,
     detector: LanguageDetector | None = None,
+    profile: ProfileStatus | None = None,
 ) -> Config:
     """Resolve one media item at the orchestration boundary.
 
-    Explicit providers never invoke language detection.  A reusable VTT also
-    bypasses detection because it is already the selected transcript source.
+    Precedence is fixed and documented in `asr_profile`:
+
+    1. A reusable VTT is always the selected transcript source.
+    2. An explicit provider or explicit language supersedes any profile.
+    3. Only an automatic route may be refined by a fresh calibrated profile.
+
+    Explicit providers never invoke language detection.
     """
 
     detection = LanguageDetectionResult(status="bypassed", method="explicit-provider")
@@ -520,6 +541,7 @@ def resolve_media_route(
             auto_detected=True,
         )
 
+    status = profile if profile is not None else _profile_status(config)
     detection = detect_language(
         source,
         media_sha256=media_sha256,
@@ -529,6 +551,7 @@ def resolve_media_route(
         detector=detector,
     )
     language = detection.detected_language or "auto" if detection.is_confident else "auto"
+    russian_confident = False
     if detection.detected_language == "ru" and detection.is_confident:
         russian_confident = (
             detection.confidence is not None
@@ -542,17 +565,130 @@ def resolve_media_route(
             >= min(MIN_USABLE_SAMPLES, detection.attempted_sample_count)
         )
         if russian_confident:
-            return _resolve_russian_route(config, detection, auto_detected=True)
+            return _resolve_russian_route(
+                config, detection, auto_detected=True, status=status
+            )
 
     reason = "confident-non-russian" if detection.is_confident else "language-uncertain-or-mixed"
-    return _route_config(
+    return _apply_other_profile(
         config,
+        detection,
+        language=language,
+        reason=reason,
+        branch=branch_for(detection.detected_language, russian_confident=False),
+        status=status,
+    )
+
+
+def _profile_status(config: Config) -> ProfileStatus | None:
+    if config.asr_profile != "auto":
+        return None
+    return profile_status(config.asr_profile, config.asr_profile_dir)
+
+
+def _route_with_profile(
+    config: Config,
+    detection: LanguageDetectionResult,
+    *,
+    provider: str,
+    model: str,
+    language: str,
+    reason: str,
+    branch: str,
+    status: ProfileStatus | None,
+    auto_detected: bool = True,
+) -> Config:
+    """Apply a fresh profile, or fail clearly when its device vanished.
+
+    Explicit configuration always wins. A saved profile may refine an automatic
+    route, but it must never replace a provider, model, language, or device the
+    caller set on purpose.
+    """
+
+    if config._route_explicit_keys:
+        # The caller made an explicit ASR choice, and an explicit choice replaces
+        # the *entire* saved selection. Never blend a profile model or device into
+        # the automatic baseline: that can pair one provider with another's model
+        # (for example gigaam with whisper_turbo), and it would misreport a
+        # validation state the caller overrode.
+        return replace(
+            _route_config(
+                config,
+                provider=provider,
+                model=model,
+                language=language,
+                detection=detection,
+                reason=reason,
+                auto_detected=auto_detected,
+            ),
+            docling_device=config.docling_device,
+            _route_profile_branch=None,
+            _route_profile_device=None,
+            _route_profile_warnings=(),
+        )
+    application: ProfileApplication = (
+        apply_profile(branch, mode=config.asr_profile, status=status)
+        if status is not None
+        else ProfileApplication(applied=False)
+    )
+    if application.error is not None:
+        raise AsrProfileDeviceError(application.error)
+    if application.applied:
+        pinned_provider = application.provider or provider
+        pinned_model = application.model or model
+        device = application.device or config.docling_device
+        warnings = application.warnings
+        return replace(
+            _route_config(
+                config,
+                provider=pinned_provider,
+                model=pinned_model,
+                language=language,
+                detection=detection,
+                reason=f"calibrated-profile:{branch}",
+                warnings=warnings,
+                auto_detected=auto_detected,
+            ),
+            docling_device=device,
+            _route_profile_branch=branch,
+            _route_profile_device=device,
+            _route_profile_warnings=warnings,
+        )
+    return replace(
+        _route_config(
+            config,
+            provider=provider,
+            model=model,
+            language=language,
+            detection=detection,
+            reason=reason,
+            warnings=application.warnings,
+            auto_detected=auto_detected,
+        ),
+        _route_profile_branch=None,
+        _route_profile_device=None,
+        _route_profile_warnings=application.warnings,
+    )
+
+
+def _apply_other_profile(
+    config: Config,
+    detection: LanguageDetectionResult,
+    *,
+    language: str,
+    reason: str,
+    branch: str,
+    status: ProfileStatus | None,
+) -> Config:
+    return _route_with_profile(
+        config,
+        detection,
         provider="auto",
         model=config.transcription_model,
         language=language,
-        detection=detection,
         reason=reason,
-        auto_detected=True,
+        branch=branch,
+        status=status,
     )
 
 
@@ -561,29 +697,55 @@ def _resolve_russian_route(
     detection: LanguageDetectionResult,
     *,
     auto_detected: bool,
+    status: ProfileStatus | None = None,
 ) -> Config:
     available, availability_reason = gigaam_route_available(config)
     if available:
-        return _route_config(
+        return _route_with_profile(
             config,
+            detection,
             provider="gigaam",
             model="v3_e2e_rnnt",
             language="ru",
-            detection=detection,
             reason="confident-russian" if detection.status == "complete" else "configured-russian",
+            branch="ru",
+            status=status,
+            auto_detected=auto_detected,
+        )
+    # GigaAM is the *standard* Russian route. A saved Russian calibration for a
+    # different local engine still governs the branch, so try the profile before
+    # reporting a fallback. A profile that itself pins GigaAM cannot run either,
+    # so it takes the documented fallback; a required-GPU profile fails closed
+    # inside `_route_with_profile` instead of being silently downgraded.
+    selected = status.branches.get("ru") if status is not None else None
+    if selected is not None and selected.provider != "gigaam":
+        return _route_with_profile(
+            config,
+            detection,
+            provider="auto",
+            model=config.transcription_model,
+            language="ru",
+            reason="gigaam-unavailable-fallback",
+            branch="ru",
+            status=status,
             auto_detected=auto_detected,
         )
     warning = (
         "Auto language routing selected Russian, but GigaAM is unavailable "
         f"({availability_reason}); falling back to Docling Whisper auto."
     )
-    return _route_config(
-        config,
-        provider="auto",
-        model=config.transcription_model,
-        language="ru",
-        detection=detection,
-        reason="gigaam-unavailable-fallback",
-        warnings=(warning,),
-        auto_detected=auto_detected,
+    return replace(
+        _route_config(
+            config,
+            provider="auto",
+            model=config.transcription_model,
+            language="ru",
+            detection=detection,
+            reason="gigaam-unavailable-fallback",
+            warnings=(warning,),
+            auto_detected=auto_detected,
+        ),
+        _route_profile_branch=None,
+        _route_profile_device=None,
+        _route_profile_warnings=(warning,),
     )

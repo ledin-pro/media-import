@@ -1,7 +1,7 @@
 ---
 name: media-import
 description: Use whenever the user wants to import, archive, mirror, convert, transcribe, or make a local path, file URL, HTTP(S) URL, audio file, video file, lecture recording, or directory containing media searchable in an Obsidian-compatible vault or Markdown corpus. Preserve source wording and provenance, extract spoken transcripts and visual text, convert related documents, deduplicate exact content, and build filesystem indexes. Also use for requests phrased simply as import followed by a path or URL when the target is media or a folder containing media.
-compatibility: Requires Python 3.11+, media-import, docling, docling-slim format-video dependencies, and ffmpeg/ffprobe for raw audio or video. Optional Russian GigaAM v3 transcription requires docling-gigaam. Ebook conversion requires pro-ledin-docling-ebook; MOBI-family formats also require mobitool or Calibre.
+compatibility: Requires Python 3.11+, media-import, Docling ASR dependencies, and ffmpeg/ffprobe for raw audio or video. See references/windows.md for native Windows setup. Optional Russian GigaAM v3 transcription requires docling-gigaam. Ebook conversion requires pro-ledin-docling-ebook; MOBI-family formats also require mobitool or Calibre.
 ---
 
 # Media Import
@@ -19,6 +19,20 @@ The skill runs the `media-import` executable from the published
 python -m pip install pro-ledin-media-import
 media-import --help
 ```
+
+Install the skill itself, with every reference, into your agent's skill
+directory. Pass the directory your agent reads skills from:
+
+```bash
+media-import install-skill --dest ~/.agents/skills/media-import
+```
+
+The command copies `SKILL.md` and the whole `references/` directory and fails if
+any bundled link would not resolve, so a copy installed this way works outside
+the source checkout. Re-running it is safe: identical files are left alone, and
+locally edited files are reported instead of overwritten. Add `--force` only
+when you mean to replace those edits. If `media-import` is missing, install the
+package first, as above.
 
 On macOS, install the system video dependencies separately:
 
@@ -57,7 +71,10 @@ working CLI and the required `ffmpeg`/`ffprobe` executables for audio or video.
 3. When source and destination are available, run `media-import inspect ... --json`
    before asking policy questions. Inspection is read-only and exposes the choices
    that are actually unresolved, including `conflict_groups` and `pdf_preflight`.
-4. Treat `inspect` as the inventory stage. If the inventory contains ebooks,
+4. On Windows, if inspection finds audio or video that needs transcription,
+   follow [Windows ASR setup and calibration](references/windows.md) before the
+   dry run. Reuse an existing calibration on later imports.
+5. Treat `inspect` as the inventory stage. If the inventory contains ebooks,
    stop after inspection and ask for an image policy separately for every book,
    naming its `source_path` and planned output. Offer exactly these choices:
    `referenced` (extract and link managed image assets), `skip` (omit images), or
@@ -73,12 +90,11 @@ working CLI and the required `ffmpeg`/`ffprobe` executables for audio or video.
    question naming the
    canonical source for every group. Do not choose a canonical recording
    automatically.
-5. Run `media-import import ... --dry-run --json` only after the per-book image
-   choices are resolved, and show the exact routes,
-   counts, conflicts, and missing dependencies.
-6. Wait for confirmation before running a real import with `--confirmed`.
-7. Run `media-import validate` after import.
-8. Report counts, `manifest.json`, validation status, warnings, and failures.
+6. Run `media-import import ... --dry-run --json` after resolving image policies.
+   Show routes, counts, conflicts, and missing dependencies.
+7. Wait for confirmation before running a real import with `--confirmed`.
+8. Run `media-import validate` after import.
+9. Report counts, `manifest.json`, validation status, warnings, and failures.
 
 In the first workflow response, name the `media-import` CLI and make the sequence
 explicit: `inspect`/inventory, per-book ebook image questions, `import --dry-run`,
@@ -153,6 +169,7 @@ transcription endpoint. Never expose API keys in commands, logs, or manifests.
 
 ## References
 
+- Read `references/windows.md` for the first audio/video import on a Windows machine, a changed Windows hardware/runtime profile, or a request to optimize ASR on Windows.
 - Read `references/routing.md` for decisions, CLI commands, and failure routing.
 - Read `references/conflicts.md` for collision groups, transcript comparison, and encrypted-PDF handling.
 - Read `references/output-schema.md` before changing generated Markdown or manifests.

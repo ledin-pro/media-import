@@ -31,6 +31,67 @@ EBOOK_IMAGE_POLICIES = {"skip", "referenced", "ocr"}
 EBOOK_MOBI_BACKENDS = {"auto", "mobitool", "calibre"}
 EBOOK_FOOTNOTE_MODES = {"native", "inline"}
 EBOOK_FORMAT_PREFERENCE = ("epub", "fb2", "mobi", "azw3", "azw", "fbz", "fb2.zip")
+ASR_PROFILE_MODES = {"off", "auto"}
+
+
+# Windows ships no supported CUDA path unless a calibrated profile says so, and
+# the agreed Windows baseline is CPU. Falling back to "auto" there would let
+# Docling/CUDA use a GPU implicitly on an NVIDIA host.
+WINDOWS_DEFAULT_DEVICE = "cpu"
+
+# Settings whose *explicit* value must beat a saved calibrated profile.
+EXPLICIT_ROUTE_KEYS = (
+    "transcription_provider",
+    "transcription_model",
+    "transcription_language",
+    "docling_device",
+)
+
+# Values that mean "choose automatically", not a deliberate ASR selection. Passing
+# one of these explicitly must not disable a calibrated profile.
+PLACEHOLDER_ROUTE_VALUES = {
+    "transcription_provider": frozenset({"auto"}),
+    "transcription_language": frozenset({"auto"}),
+    "docling_device": frozenset({"auto"}),
+}
+
+
+def _explicit_route_keys(values: Mapping[str, Any]) -> tuple[str, ...]:
+    """Return the ASR settings the caller deliberately set.
+
+    A key counts only when it was actually supplied (file, environment, or CLI)
+    with a non-placeholder value. Defaults never appear here, so a saved profile
+    still applies to ordinary runs.
+    """
+
+    selected: list[str] = []
+    for key in EXPLICIT_ROUTE_KEYS:
+        raw = values.get(key)
+        if raw in (None, ""):
+            continue
+        normalized = str(raw).strip().casefold()
+        if not normalized or normalized in PLACEHOLDER_ROUTE_VALUES.get(key, frozenset()):
+            continue
+        selected.append(key)
+    return tuple(sorted(selected))
+
+
+def is_windows() -> bool:
+    """Windows-detection seam; tests patch this rather than the global `os`."""
+
+    return os.name == "nt"
+
+
+def default_docling_device() -> str:
+    """Return the platform default compute device.
+
+    macOS keeps Docling's ``auto`` (MLX/MPS selection). Windows defaults to CPU
+    so an NVIDIA host cannot silently use the GPU.
+    """
+
+    if is_windows():
+        return WINDOWS_DEFAULT_DEVICE
+    return "auto"
 
 
 def _expanded_path(value: str) -> Path:
@@ -67,7 +128,7 @@ def _ebook_format_preference(value: Any) -> tuple[str, ...]:
         return EBOOK_FORMAT_PREFERENCE
     if isinstance(value, str):
         raw_values = value.split(",")
-    elif isinstance(value, (list, tuple)):
+    elif isinstance(value, list | tuple):
         raw_values = list(value)
     else:
         raise ConfigError(
@@ -126,9 +187,14 @@ class Config:
     transcription_model: str = "whisper_turbo"
     transcription_language: str = "auto"
     transcription_timeout_seconds: int = 3600
-    docling_device: str = "auto"
+    # Platform-aware via the factory so a directly constructed Config matches
+    # `load_config` on the same host; otherwise manifest `config` comparison in
+    # `_run_import` (`same_profile`) differs and resumes break on Windows.
+    docling_device: str = field(default_factory=default_docling_device)
     docling_artifacts_path: Path | None = None
     transcription_policy: str = "prefer-existing"
+    asr_profile: str = "auto"
+    asr_profile_dir: Path | None = None
     external_processing_approved: bool = True
     jobs: int = 1
     verbose: bool = False
@@ -146,6 +212,14 @@ class Config:
     _route_reason: str | None = field(default=None, repr=False, compare=False)
     _route_warnings: tuple[str, ...] = field(default_factory=tuple, repr=False, compare=False)
     _route_auto_detected: bool = field(default=False, repr=False, compare=False)
+    _route_profile_branch: str | None = field(default=None, repr=False, compare=False)
+    _route_profile_device: str | None = field(default=None, repr=False, compare=False)
+    _route_profile_warnings: tuple[str, ...] = field(
+        default_factory=tuple, repr=False, compare=False
+    )
+    # Keys whose value the caller set explicitly, so a saved calibrated profile
+    # must never override them.
+    _route_explicit_keys: tuple[str, ...] = field(default_factory=tuple, repr=False, compare=False)
 
     @property
     def output_root(self) -> Path:
@@ -220,6 +294,8 @@ ENV_MAP = {
     "docling_device": "MEDIA_IMPORT_DOCLING_DEVICE",
     "docling_artifacts_path": "MEDIA_IMPORT_DOCLING_ARTIFACTS_PATH",
     "transcription_policy": "MEDIA_IMPORT_TRANSCRIPTION_POLICY",
+    "asr_profile": "MEDIA_IMPORT_ASR_PROFILE",
+    "asr_profile_dir": "MEDIA_IMPORT_ASR_PROFILE_DIR",
     "jobs": "MEDIA_IMPORT_JOBS",
 }
 
@@ -414,9 +490,17 @@ def load_config(
         ):
             raise ConfigError("PaddleOCR-VL service must use a loopback URL")
 
+    explicit_route_keys = _explicit_route_keys(values)
     jobs = _positive_int(values.get("jobs"), "jobs", 1)
     if jobs > 1:
         raise ConfigError("jobs greater than 1 are not supported for local model safety")
+    asr_profile = str(values.get("asr_profile", "auto")).strip().casefold() or "auto"
+    if asr_profile not in ASR_PROFILE_MODES:
+        raise ConfigError(f"Unsupported asr_profile: {asr_profile}")
+    asr_profile_dir_value = values.get("asr_profile_dir")
+    asr_profile_dir = (
+        _expanded_path(str(asr_profile_dir_value)) if asr_profile_dir_value else None
+    )
     artifacts = values.get("docling_artifacts_path")
     return Config(
         source=str(values["source"]),
@@ -464,10 +548,13 @@ def load_config(
             "transcription_timeout_seconds",
             3600,
         ),
-        docling_device=str(values.get("docling_device", "auto")),
+        docling_device=str(values.get("docling_device") or default_docling_device()),
         docling_artifacts_path=_expanded_path(str(artifacts)) if artifacts else None,
         transcription_policy=policy,
+        asr_profile=asr_profile,
+        asr_profile_dir=asr_profile_dir,
         external_processing_approved=external_approved,
         jobs=jobs,
         verbose=bool(values.get("verbose", False)),
+        _route_explicit_keys=explicit_route_keys,
     )

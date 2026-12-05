@@ -367,10 +367,44 @@ def test_auto_route_change_invalidates_resume(tmp_path: Path) -> None:
         "resolved_transcription_provider": "auto",
         "resolved_transcription_model": "whisper_turbo",
         "resolved_transcription_language": "en",
+        "resolved_docling_device": "cpu",
     }
 
     assert cli._auto_route_matches(previous, russian) is False
     assert cli._auto_route_matches({}, russian) is False
+
+
+def test_auto_route_device_change_invalidates_resume(tmp_path: Path) -> None:
+    """A profile can move the same provider/model onto another device."""
+
+    config = Config(
+        source="source.wav",
+        vault_root=tmp_path / "vault",
+        output_dir=Path("corpus"),
+        cache_dir=tmp_path / "cache",
+    )
+    calibrated = replace(
+        config,
+        transcription_provider="docling-native",
+        transcription_model="whisper_turbo",
+        transcription_language="en",
+        docling_device="cuda",
+        _route_auto_detected=True,
+    )
+    previous = {
+        "resolved_transcription_provider": "docling-native",
+        "resolved_transcription_model": "whisper_turbo",
+        "resolved_transcription_language": "en",
+        "resolved_docling_device": "cpu",
+    }
+
+    assert cli._auto_route_matches(previous, calibrated) is False
+
+    previous["resolved_docling_device"] = "cuda"
+    assert cli._auto_route_matches(previous, calibrated) is True
+
+    del previous["resolved_docling_device"]
+    assert cli._auto_route_matches(previous, calibrated) is False
 
 
 def test_manifest_keeps_requested_auto_and_records_resolved_route(

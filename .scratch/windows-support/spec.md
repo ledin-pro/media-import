@@ -1,0 +1,61 @@
+## Problem Statement
+
+Windows users need to install and run `media-import` from native PowerShell without WSL, keep the same corpus and manifest contract, and choose a speech recognition (ASR) setup that fits their machine. A working CPU baseline should not prevent users or agents from testing other local engines. The Windows port exists in a working tree and has run on a reference Windows 11 x64 machine, but it has not shipped. The installed skill also needs its reference bundle; updating the Python package alone leaves the old skill in place.
+
+## Solution
+
+Ship the verified Windows routes as a scoped release. Use CPU as the uncalibrated Windows default. On the first relevant import, have the skill inspect the machine and offer a short, public-fixture calibration. Save the user's selected engine, model, and device for each verified language branch and reuse it on subsequent imports. Keep unverified routes and acceleration results visible without claiming Windows parity.
+
+## User Stories
+
+1. As a Windows user, I want to install the CLI in an isolated native Python environment, so that I can work from PowerShell without WSL.
+2. As a Windows user, I want clear prerequisite diagnostics, so that I can distinguish a missing runtime from an importer bug.
+3. As a Windows user, I want drive paths, spaces, Cyrillic filenames, and `file://` inputs to work, so that I can use my existing directory layout.
+4. As a media importer, I want the same inspect, dry-run, confirmed import, validation, and resume workflow, so that switching platforms does not change my process.
+5. As a corpus reader, I want compatible Markdown, provenance, asset links, and manifest timestamps, so that the platform does not determine how I read the corpus.
+6. As a cautious operator, I want inspect and dry run to avoid calibration, model downloads, and corpus writes, so that I can review the plan before execution.
+7. As a user with a ready transcript, I want eligible WebVTT reused before ASR under the selected transcript policy, so that I do not pay for unnecessary recognition.
+8. As a first-time Windows user, I want an inventory of my GPU, driver, runtime, CPU, and available memory, so that I can select candidates appropriate to my machine.
+9. As a user declining calibration, I want the standard CPU route without a misleading calibrated status, so that setup does not block importing.
+10. As a multilingual user, I want the profile scoped to verified language branches, so that a Russian benchmark does not change settings for all speech.
+11. As a returning user, I want a current local profile reused, so that I do not repeat setup at every import.
+12. As an advanced user, I want explicit settings to bypass the saved selection, so that the importer cannot mix an incompatible provider, model, and device.
+13. As a user with a changed driver, adapter, or engine version, I want the skill to prompt for revalidation, so that an old benchmark does not silently govern new hardware or software.
+14. As a user who selected GPU, I want unavailable GPU execution reported without silent CPU fallback, so that the chosen device and the actual device agree.
+15. As an agent, I want permission to investigate local engines outside the built-in set, so that I can find a better alternative without misrepresenting an experiment as a supported backend.
+16. As a benchmark operator, I want cold download and warm import figures separated, so that the results answer different questions.
+17. As a benchmark operator, I want quality measured on public labelled speech and full-import speed measured on identical input, so that I can compare candidates fairly.
+18. As a data owner, I want private audio and transcripts kept local to the approved environments, so that the public report and tracker contain no conversation content or private paths.
+19. As a release maintainer, I want a clean install and clear route matrix, so that users know which cases passed, failed, or need an external dependency.
+20. As a skill user, I want the skill and all linked references installed together, so that Windows instructions work outside the source checkout.
+21. As a macOS user, I want existing defaults and output behavior intact, so that Windows support does not change established imports.
+22. As a maintainer, I want lightweight cross-platform CI and separately reproducible host measurements, so that routine tests do not need credentials, models, or private recordings.
+
+## Implementation Decisions
+
+- **Release preparation.** Review the existing port as work in progress, not a released baseline. Put it in a PR, verify package metadata and clean install, and publish a new package version only after the release gates pass. Keep the approved Visual C++ x64 runtime requirement explicit where applicable. Do not require C++ Build Tools for the new dependency graph: omit the unused diarization dependencies while preserving the ASR and frame extraction routes. Document the Windows x64 setup without changing global PATH or execution policy.
+- **Routing.** Keep CLI routing authoritative. Respect eligible existing VTT and the explicit force policy. Any meaningful explicit ASR selection bypasses the saved selection as a unit. Otherwise apply a current profile for the detected Russian or other/mixed branch; an unconfigured branch keeps the standard route. Preserve GigaAM v3 RNNT for confidently Russian speech and multilingual Whisper for other or uncertain speech; warn when the standard Russian route must fall back because GigaAM is unavailable. Leave macOS defaults intact.
+- **Machine calibration.** The skill checks profile status at the first audio/video import requiring ASR, after inspection, and on an explicit recheck. Keep status and check model-free and read-only. Report hardware inventory separately from the capability of installed ASR runtimes. Offer local public-fixture calibration and obtain approval before downloads or extra setup. If declined, keep the CPU baseline and do not claim calibration. Store selected settings per user, machine, and language branch. Prompt after a hardware, driver, or engine change. Fail clearly if a selected GPU route cannot run; offer an explicit CPU override or recheck. Do not change global settings or save a production profile without authorization.
+- **Accuracy and performance gates.** Keep the standard CPU candidate as control. Screen on matched short audio and public Russian reference transcripts; track WER with the same normalization. For a candidate that passes the screen, compare three warmed full imports on the same input with separate output and conversion caches. Reject a change unless it reduces median total wall time by at least 20% and adds no more than 2 percentage points of WER, while preserving usable results and stability. Report the first run separately, each warm wall time, median and range, throughput, environment and dependency versions, and stage timing where available. Do not count failed or invalid output as a fast run. Agree on a test window before a costly full run. Use public or synthetic inputs for reproducibility; use private input only with separate authorization, offline processing, and verified cleanup. Publish only public or properly redacted evidence.
+- **GPU.** Keep CPU as the Windows default. The DirectCompute experiment proved Radeon offload in an external runtime, but missed the WER gate and did not isolate the effect of GPU. Do not integrate it based on that experiment. A follow-up should compare one native Vulkan build, identical weights and decode settings, Vulkan versus CPU, and verify ASR work on the physical adapter against the CPU control. Add a qualifying GPU route only as an explicit selection. An alternative external engine with a valid timed VTT can be evaluated through the existing transcript workflow without changing built-in routing.
+- **Distribution.** The Python package and agent skill are separate deliverables. Ship or document an installation that includes the skill and all linked references. Verify the installed copy from a clean skill directory rather than from the repository. Recommend GigaAM v3 RNNT on CPU for Russian on the reference host, subject to owner approval before saving a real profile. Leave uncalibrated languages on the standard route.
+- **Sequence.** Review port and scope → open PR and verify CI → validate clean wheel and skill install → release with route limits and reproducible evidence → ask the reference-host owner about saving the selected profile → track upstream or optional-route follow-ups. A failing release gate blocks the release; an explicitly documented unqualified route does not.
+
+## Testing Decisions
+
+- Use the existing public CLI and manifest as the main seam. Test the full inspect, dry-run, confirmed import, validate, and repeat sequence; verify exit codes, meaningful diagnostics, output contents and timestamps, asset ownership, and that unchanged output resumes. Do not infer success from the process code alone. Follow existing CLI, language routing, and manifest validation tests.
+- Exercise Windows drive paths and `file://` URIs, spaces, Cyrillic, NTFS filenames, subprocess encoding, and the temporary WAV reopen path. Keep small isolated tests for OS APIs and adapter detection. Add cross-platform regressions for routing precedence, profile reuse and invalidation, and fail-closed GPU selection. Use fakes for model backends in routine CI; use the actual backend when qualifying a host.
+- Run CI on Windows and macOS, with existing Linux coverage retained. Build and install the wheel with published dependencies in a fresh native x64 Windows environment. Check the dependency graph and executable startup. Check that the installed skill resolves every reference from its own directory.
+- On the reference Windows host, rerun representative local audio, video ASR and frame export, plain document, text PDF with the named text backend, VTT, ZIP, FB2, and public HTTPS audio. Test OCR and legacy Office with real prerequisites before claiming those routes. Distinguish blocked dependencies, upstream limitations, ordinary failures, and completed conversions. Keep the URL policy unchanged; the public HTTPS fixture does not require allowing loopback.
+- Preserve the existing benchmark evidence and capture future runs with the same verification rules. The benchmark seam is elapsed confirmed import with a valid manifest, nonempty speech, and sane timestamp coverage. Use the public reference set for WER; do not infer private-meeting accuracy from it. Test the benchmark and qualification tools with synthetic success, dependency blocker, timeout, and invalid-output cases.
+
+## Out of Scope
+
+- WSL as evidence of native Windows support, or claiming support for untested Windows versions and architectures.
+- Full parity as a prerequisite for the scoped release. Image/scanned-PDF/video-frame OCR with an actual recognition backend, legacy Office with LibreOffice, and Windows ebook image OCR need separate qualification. The published ebook OCR checkpoint dependency has a verified Windows blocker in its tested version; track the upstream fix before enabling that policy.
+- GPU as the default, one universal model recommendation, cloud transcription, and system driver or power changes without a separate decision.
+- Publishing private audio, transcripts, filenames, host access details, or raw logs. Publishing this specification does not authorize a release, a production profile change, or a new transfer of private data.
+
+## Further Notes
+
+The reference Windows port ran natively on Windows 11 x64 with Python 3.12.16 and FFmpeg 8.1.2. The public Russian CPU screen used 164.7 seconds of FLEURS speech: GigaAM v3 RNNT 77.27 s / 5.05% WER; Whisper Small 94.88 s / 11.11%; Whisper Turbo 231.90 s / 8.42%. The external same-weights DirectCompute comparison reduced wall time by 28.2% on 17 common valid utterances but worsened WER by 7.26 points. Treat these results as host-specific. The existing full-recording baseline and cleanup evidence remain in the local qualification artifacts. The last native source suite had 274 passes and one documented upstream OCR skip; macOS had 275 passes. These observations do not replace PR CI or release acceptance.

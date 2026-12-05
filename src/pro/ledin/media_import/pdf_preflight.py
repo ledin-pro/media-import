@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from .subprocesses import run_quiet
+
 
 class PdfPreflightError(RuntimeError):
     """Raised when a PDF cannot be prepared for local OCR."""
@@ -32,13 +34,7 @@ def inspect_pdf_encryption(path: Path) -> dict[str, Any]:
     except OSError as exc:
         return {"status": "error", "tool": "qpdf", "error": str(exc)}
     try:
-        completed = subprocess.run(
-            [qpdf, "--requires-password", str(path)],
-            capture_output=True,
-            check=False,
-            text=True,
-            timeout=30,
-        )
+        completed = run_quiet([qpdf, "--requires-password", str(path)], timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"status": "error", "tool": "qpdf", "error": str(exc)}
     if completed.returncode == 2:
@@ -74,13 +70,7 @@ def decrypted_pdf(path: Path) -> Iterator[Path]:
             str(path),
             str(output),
         ]
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            check=False,
-            text=True,
-            timeout=120,
-        )
+        completed = run_quiet(command, timeout=120)
         if completed.returncode != 0 or not output.exists():
             detail = (completed.stderr or completed.stdout or "qpdf decrypt failed").strip()
             raise PdfPreflightError(detail)

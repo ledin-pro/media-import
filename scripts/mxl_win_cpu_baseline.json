@@ -1,0 +1,10 @@
+{
+  "baseline": "gigaam-v3-rnnt-cpu",
+  "candidates": [
+    {
+      "name": "gigaam-v3-rnnt-cpu",
+      "args": ["--transcription-provider", "gigaam", "--language", "ru"],
+      "env": {"MEDIA_IMPORT_DOCLING_DEVICE": "cpu"}
+    }
+  ]
+}

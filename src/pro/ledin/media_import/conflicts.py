@@ -12,6 +12,7 @@ from typing import Any
 from .config import EBOOK_FORMAT_PREFERENCE
 from .inventory import SourceItem
 from .paths import safe_stem
+from .subprocesses import run_quiet
 
 EBOOK_EXTENSIONS = {f".{format_name}" for format_name in EBOOK_FORMAT_PREFERENCE}
 EBOOK_VARIANT_WARNING = (
@@ -115,13 +116,7 @@ def _probe_media(item: SourceItem) -> dict[str, Any]:
         str(item.absolute_path),
     ]
     try:
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            check=False,
-            text=True,
-            timeout=30,
-        )
+        completed = run_quiet(command, timeout=30)
         if completed.returncode != 0:
             return {"metadata_error": (completed.stderr or "ffprobe failed").strip()}
         data = json.loads(completed.stdout)

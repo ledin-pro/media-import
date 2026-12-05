@@ -271,3 +271,66 @@ def test_stale_missing_office_markdown_removes_assets(tmp_path: Path, monkeypatc
 
     assert result["counts"] == {"removed": 1}
     assert not (config.output_root / "report_artifacts/image.png").exists()
+
+
+def test_direct_config_default_matches_load_config_for_resume(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A directly constructed Config must compare equal to a loaded one.
+
+    `_run_import` treats a differing `config` block as a changed profile and
+    refuses to resume. If the dataclass default is `auto` while `load_config`
+    returns the Windows `cpu` baseline, every resume fails on Windows.
+    """
+    from pro.ledin.media_import import config as config_module
+
+    for windows in (True, False):
+        monkeypatch.setattr(
+            config_module, "is_windows", lambda value=windows: value
+        )
+        direct = Config(
+            source="legacy.doc",
+            vault_root=tmp_path / "vault",
+            output_dir=Path("corpus"),
+            cache_dir=tmp_path / "cache",
+        )
+        loaded = config_module.load_config(
+            overrides={
+                "source": "legacy.doc",
+                "vault_root": str(tmp_path / "vault"),
+                "output_dir": "corpus",
+                "cache_dir": str(tmp_path / "cache"),
+            },
+            environ={},
+        )
+        assert direct.docling_device == loaded.docling_device
+        assert direct.public_dict() == loaded.public_dict()
+
+
+def test_resume_succeeds_for_a_windows_cpu_baseline_config(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Genuine resume using the platform default on both import and resume."""
+    from pro.ledin.media_import import config as config_module
+
+    monkeypatch.setattr(config_module, "is_windows", lambda: True)
+    source = tmp_path / "legacy.doc"
+    source.write_bytes(b"legacy office")
+    config = Config(
+        source=str(source),
+        vault_root=tmp_path / "vault",
+        output_dir=Path("corpus"),
+        cache_dir=tmp_path / "cache",
+    )
+    assert config.docling_device == "cpu"
+    monkeypatch.setattr(cli, "convert_document", lambda *args, **kwargs: FakeOfficeResult())
+    cli._run_import(config, inventory(resolve_source(str(source))))
+
+    monkeypatch.setattr(
+        cli,
+        "_process_item",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("should resume")),
+    )
+    cli._run_import(config, inventory(resolve_source(str(source))))
+
+    assert load_manifest(config.output_root / "manifest.json")["items"][0]["resumed"] is True

@@ -8,6 +8,10 @@ import pytest
 import pro.ledin.media_import.docling_media as docling_media
 from pro.ledin.media_import.config import Config
 
+huggingface_hub = pytest.importorskip(
+    "huggingface_hub", reason="huggingface_hub is supplied by docling at runtime"
+)
+
 
 def test_prepare_huggingface_cache_uses_configured_cache(tmp_path: Path, monkeypatch) -> None:
     import huggingface_hub.constants

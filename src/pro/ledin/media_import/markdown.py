@@ -25,7 +25,7 @@ def frontmatter(metadata: dict[str, Any]) -> str:
             lines.extend(f"  - {_yaml_string(item)}" for item in value)
         elif isinstance(value, bool):
             lines.append(f"{key}: {'true' if value else 'false'}")
-        elif isinstance(value, (int, float)):
+        elif isinstance(value, int | float):
             lines.append(f"{key}: {value}")
         else:
             lines.append(f"{key}: {_yaml_string(value)}")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import platform
 import shutil
 from dataclasses import asdict, dataclass
@@ -9,6 +10,51 @@ from .config import Config
 from .ebook_documents import MOBI_EXTENSIONS, is_ebook_extension
 from .inventory import SourceItem
 from .office_security import LEGACY_OFFICE_EXTENSIONS, find_soffice
+from .platform_support import ebook_ocr_windows_support
+
+# The Universal C Runtime redistributables that PyTorch's Windows wheels load.
+# vcruntime140.dll ships with the VC++ 2015-2022 x64 redistributable;
+# vcruntime140_1.dll is the x64 exception-handling addition.  Their absence is
+# exactly the `WinError 126 loading c10.dll` failure.
+MSVC_RUNTIME_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def is_windows() -> bool:
+    """Single seam for Windows detection; tests patch this, not `os.name`.
+
+    Patching `os.name` globally also changes how `pathlib` builds paths: on
+    Python 3.11 the flavour's support flag is fixed at import time, so a later
+    `os.name = "nt"` makes `Path(...)` try to build a `WindowsPath` and raise
+    `NotImplementedError`. Callers therefore go through this helper.
+    """
+
+    return os.name == "nt"
+
+
+def _missing_windows_runtime() -> list[str]:
+    """Return the names of missing MSVC runtime DLLs, or an empty list.
+
+    This is a read-only filename probe on System32 and PATH. It never loads the
+    DLLs and never changes the host.
+    """
+
+    if not is_windows():
+        return []
+    system_root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or r"C:\Windows"
+    search = [os.path.join(system_root, "System32")] + [
+        entry for entry in os.environ.get("PATH", "").split(os.pathsep) if entry
+    ]
+    found: set[str] = set()
+    for directory in search:
+        for name in MSVC_RUNTIME_DLLS:
+            if name.casefold() in found:
+                continue
+            try:
+                if os.path.isfile(os.path.join(directory, name)):
+                    found.add(name.casefold())
+            except OSError:
+                continue
+    return [name for name in MSVC_RUNTIME_DLLS if name.casefold() not in found]
 
 
 @dataclass(frozen=True)
@@ -39,10 +85,23 @@ def run_preflight(config: Config, items: list[SourceItem], *, for_import: bool) 
             Diagnostic(
                 "error",
                 "MISSING_DOCLING",
-                "Install docling and docling-slim[format-video].",
+                "Install docling and docling-slim[format-audio].",
                 "docling",
             )
         )
+    if is_windows() and has_media:
+        missing_runtime = _missing_windows_runtime()
+        if missing_runtime:
+            diagnostics.append(
+                Diagnostic(
+                    "warning",
+                    "MISSING_MSVC_RUNTIME",
+                    "PyTorch on Windows requires the Microsoft Visual C++ "
+                    "2015-2022 x64 Redistributable; install it from Microsoft "
+                    "before running ASR. Missing: " + ", ".join(missing_runtime),
+                    "Microsoft Visual C++ x64 Redistributable",
+                )
+            )
     if ebook_items:
         try:
             ebook_available = importlib.util.find_spec("pro.ledin.docling_ebook") is not None
@@ -56,6 +115,40 @@ def run_preflight(config: Config, items: list[SourceItem], *, for_import: bool) 
                     "Install pro-ledin-docling-ebook>=0.2,<0.3 to import ebooks.",
                     "pro-ledin-docling-ebook",
                 )
+            )
+        ocr_ebook_items = [
+            item
+            for item in ebook_items
+            if config.ebook_image_policy_for(item.source_path) == "ocr"
+        ]
+        ocr_support = ebook_ocr_windows_support() if ocr_ebook_items else None
+        if ocr_support is not None and ocr_support.blocked:
+            if ocr_support.verified_broken:
+                detail = (
+                    "its checkpoint writer opens the containing directory with "
+                    "os.open(), which Windows rejects with PermissionError "
+                    "[Errno 13] after the checkpoint file has already been "
+                    "replaced"
+                )
+            else:
+                detail = (
+                    "no release in the supported dependency line has been "
+                    "verified to write an OCR checkpoint on Windows"
+                )
+            diagnostics.extend(
+                Diagnostic(
+                    "error",
+                    "EBOOK_OCR_UNSUPPORTED_ON_WINDOWS",
+                    f"Ebook OCR is not supported on Windows with "
+                    f"pro-ledin-docling-ebook {ocr_support.installed_version}: "
+                    f"{detail}. A fixed release cannot be pinned yet; the "
+                    "replacement version is not identified. Use "
+                    "--ebook-image-policy referenced or skip (both work on "
+                    "Windows), or run ebook OCR on macOS/Linux.",
+                    "pro-ledin-docling-ebook",
+                    item.source_path,
+                )
+                for item in ocr_ebook_items
             )
         if any(item.extension in MOBI_EXTENSIONS for item in ebook_items):
             required = {
@@ -73,7 +166,7 @@ def run_preflight(config: Config, items: list[SourceItem], *, for_import: bool) 
                     )
                 )
         if (
-            any(config.ebook_image_policy_for(item.source_path) == "ocr" for item in ebook_items)
+            ocr_ebook_items
             and config.ebook_ocr_callback != "pro-ledin-ocr"
         ):
             module = config.ebook_ocr_callback.split(":", 1)[0]
