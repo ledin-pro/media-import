@@ -62,10 +62,12 @@ jobs:
           uv venv --python ${{ matrix.python }}
           uv pip install --python .venv -e . --no-deps
       - name: Install test-only libraries
-        # These three are imported directly by existing tests. They are small,
-        # pure-Python, and pull in no model weights.
+        # These are imported directly by existing tests. They are small,
+        # pure-Python, and pull in no model weights. huggingface_hub is included
+        # so the Hugging Face cache tests (relevant to a Windows native install)
+        # run instead of being skipped under --no-deps.
         run: |
-          uv pip install --python .venv ${{ env.PYTEST }} "docling-core>=2.91,<3" "pro-ledin-docling-ebook>=0.2,<0.3" "pillow>=10"
+          uv pip install --python .venv ${{ env.PYTEST }} "docling-core>=2.91,<3" "pro-ledin-docling-ebook>=0.2,<0.3" "pillow>=10" "huggingface_hub>=0.20"
       - name: Run tests
         run: uv run --python .venv --no-project python -m pytest -q --no-header
 
