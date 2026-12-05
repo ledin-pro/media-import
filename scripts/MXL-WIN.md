@@ -61,8 +61,8 @@ policy before conversion; `skip` and `referenced` do not use that checkpoint.
 The [public HTTPS audio fixture](https://raw.githubusercontent.com/ggml-org/whisper.cpp/d1be6fde11ac6e0407606b4e42fe72d34add8037/samples/jfk.wav)
 passed all five stages using Docling Whisper Small with language `en`.
 Docling rejected the loopback HTTP address; its URL policy remained unchanged.
-Legacy Office preflight returned `MISSING_SOFFICE` on this host. No LibreOffice
-installation or end-to-end legacy Office conversion was performed. Image OCR
+The initial legacy Office preflight returned `MISSING_SOFFICE`; see the later
+legacy Office qualification below. At that stage, image OCR
 was blocked by missing Tesseract; scanned-PDF and sampled video frame OCR were
 not qualified. A text-layer PDF passed all five stages after installing
 PyMuPDF 2.2 in the test venv, without running a recognition model.
@@ -85,6 +85,16 @@ Office fallback and removes `soffice` and `libreoffice` from the process `PATH`.
 Docling handled all three formats without LibreOffice. This result covers the
 published 0.4.0 release; we did not use the earlier 0.3.0 candidate run as
 release evidence. Legacy `.doc`, `.xls`, and `.ppt` were outside this check.
+
+## Legacy Office qualification on `media-import` 0.4.0
+
+On 2026-12-05, DOC, XLS, and PPT passed all five import stages on native Windows
+11 x64 with LibreOffice 26.8.3.1. The synthetic files were generated without
+macros, and the check asserted expected text, supported structure, and reuse of
+unchanged output. An administrative image supplied `soffice` on the child
+process PATH. The registered LibreOffice installation list did not change, and
+the harness did not create a default LibreOffice profile. Reproduce with the
+[legacy Office helper](qualify_legacy_office_windows.py).
 
 ## Built-in CPU model screen
 
