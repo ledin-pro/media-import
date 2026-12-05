@@ -875,8 +875,8 @@ class FixtureSet:
     image: Path
     pdf: Path
     pdf_source: Path
-    video: Path
-    audio: Path
+    video: Path | None
+    audio: Path | None
     audio_source: str
     video_codec: str
     font_name: str
@@ -893,6 +893,7 @@ def generate_fixtures(
     ffmpeg: Path | None,
     timeout: float,
     redactor: Any,
+    include_video: bool = True,
 ) -> FixtureSet:
     directory = run_root / FIXTURES_DIR_NAME
     directory.mkdir(parents=True, exist_ok=True)
@@ -920,6 +921,21 @@ def generate_fixtures(
     if not pdf_text_layer["proven"]:
         notes.append("pdf_text_layer_structural_only")
 
+    if not include_video:
+        return FixtureSet(
+            directory=directory,
+            image=image_path,
+            pdf=pdf_path,
+            pdf_source=pdf_source,
+            video=None,
+            audio=None,
+            audio_source="not_generated",
+            video_codec="not_generated",
+            font_name=image_font_name or pdf_font_name,
+            pdf_text_layer=pdf_text_layer,
+            generated=True,
+            notes=notes,
+        )
     if ffmpeg is None:
         raise OcrDependencyError(
             "video fixture generation needs ffmpeg/ffprobe from --ffmpeg-bin or PATH"
@@ -980,6 +996,7 @@ def stage_fixtures(
     timeout: float,
     redactor: Any,
     notes: list[str],
+    include_video: bool = True,
 ) -> FixtureSet:
     if fixtures_dir is None:
         fixtures = generate_fixtures(
@@ -989,6 +1006,7 @@ def stage_fixtures(
             ffmpeg=ffmpeg,
             timeout=timeout,
             redactor=redactor,
+            include_video=include_video,
         )
         notes.append("fixtures_generated")
         notes.extend(fixtures.notes)
@@ -1001,8 +1019,9 @@ def stage_fixtures(
         "image": directory / IMAGE_NAME,
         "pdf": directory / PDF_NAME,
         "pdf_source": directory / PDF_PAGE_SOURCE_NAME,
-        "video": directory / VIDEO_NAME,
     }
+    if include_video:
+        expected["video"] = directory / VIDEO_NAME
     for label, path in expected.items():
         if not path.is_file():
             raise OcrQualifyError(f"missing pre-generated fixture: {label}")
@@ -1015,9 +1034,9 @@ def stage_fixtures(
         image=expected["image"],
         pdf=expected["pdf"],
         pdf_source=expected["pdf_source"],
-        video=expected["video"],
-        audio=directory / PUBLIC_AUDIO_NAME,
-        audio_source="provided_fixture",
+        video=expected.get("video"),
+        audio=(directory / PUBLIC_AUDIO_NAME) if include_video else None,
+        audio_source="provided_fixture" if include_video else "not_generated",
         video_codec="provided",
         font_name="provided",
         pdf_text_layer=pdf_text_layer,
@@ -1668,6 +1687,12 @@ def _video_result(stages: dict[str, Any]) -> dict[str, Any]:
 
 
 def _video_inspect_stage(context: RunContext) -> Any:
+    if context.fixtures.video is None:
+        return qual.StageResult(
+            stage="inspect",
+            status="fail",
+            reasons=["video_fixture_missing"],
+        )
     if context.ffprobe is None or context.ffmpeg is None:
         return qual.StageResult(
             stage="inspect",
@@ -1710,6 +1735,11 @@ def _video_inspect_stage(context: RunContext) -> Any:
 def _video_sample_stage(
     stage: str, context: RunContext, previous: RouteState | None = None
 ) -> Any:
+    if context.fixtures.video is None:
+        return (
+            qual.StageResult(stage=stage, status="fail", reasons=["video_fixture_missing"]),
+            None,
+        )
     if context.ffmpeg is None:
         return (
             qual.StageResult(
@@ -2152,15 +2182,19 @@ def _fixtures_info(fixtures: FixtureSet, routes: list[str]) -> dict[str, Any]:
             "text_layer_method": report["method"],
             "sha256": qual._output_hash(fixtures.pdf),
         },
-        "video": {
-            "format": "mp4",
-            "codec": fixtures.video_codec,
-            "duration_seconds": VIDEO_SECONDS,
-            "scenes": SCENE_COUNT,
-            "scene_seconds": SCENE_SECONDS,
-            "audio_source": fixtures.audio_source,
-            "sha256": qual._output_hash(fixtures.video),
-        },
+        "video": (
+            {
+                "format": "mp4",
+                "codec": fixtures.video_codec,
+                "duration_seconds": VIDEO_SECONDS,
+                "scenes": SCENE_COUNT,
+                "scene_seconds": SCENE_SECONDS,
+                "audio_source": fixtures.audio_source,
+                "sha256": qual._output_hash(fixtures.video),
+            }
+            if fixtures.video is not None
+            else {"generated": False}
+        ),
     }
 
 
@@ -2263,13 +2297,11 @@ def run(args: argparse.Namespace) -> int:
         )
     ffmpeg: Path | None = None
     ffprobe: Path | None = None
-    if "video" in selected or args.fixtures_dir is None:
+    if "video" in selected:
         try:
             ffmpeg, ffprobe = _resolve_ffmpeg(args.ffmpeg_bin)
         except qual.QualifyError as exc:
-            if "video" in selected:
-                raise OcrQualifyError(str(exc)) from exc
-            ffmpeg = ffprobe = None
+            raise OcrQualifyError(str(exc)) from exc
     ocr_cli: Path | None = None
     if "video" in selected:
         try:
@@ -2298,6 +2330,7 @@ def run(args: argparse.Namespace) -> int:
             timeout=min(timeout_seconds, 600.0),
             redactor=redactor,
             notes=notes,
+            include_video="video" in selected,
         )
         if args.fixtures_dir is not None and args.public_wav is not None:
             notes.append("public_wav_ignored_with_fixtures_dir")
