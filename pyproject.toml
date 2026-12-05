@@ -13,7 +13,14 @@ authors = [{ name = "Michael Ledin" }]
 dependencies = [
   "docling>=2.121,<3",
   "docling-gigaam>=0.1,<0.2",
-  "docling-slim[format-video]>=2.121,<3",
+  # format-audio supplies the ASR stack (openai-whisper/mlx-whisper, numba) and
+  # pulls numpy/pillow/scipy through docling's standard extra, which is all the
+  # video frame sampler needs.  It deliberately avoids format-video: that extra
+  # adds resemblyzer -> webrtcvad, a 2017 C-extension sdist with no binary
+  # wheels.  On Windows it needs MSVC, and its module imports `pkg_resources`,
+  # which setuptools>=82 no longer ships.  media-import always disables speaker
+  # diarization (`enable_diarization=False`), so those packages are unused.
+  "docling-slim[format-audio]>=2.121,<3",
   "mlx-whisper>=0.4.3,<0.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "openai-whisper>=20250625,<20270000; python_version < '3.15' and (sys_platform != 'darwin' or platform_machine != 'arm64')",
   "pro-ledin-docling-ebook>=0.2,<0.3",

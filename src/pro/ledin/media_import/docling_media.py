@@ -6,6 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from .asr_profile import validate_selected_device
 from .config import Config
 
 
@@ -177,6 +178,10 @@ def release_media_memory() -> None:
 
 
 def convert_media(source: Path | str, config: Config, extension: str) -> Any:
+    # Validate the selected accelerator immediately before touching a model.
+    # A saved CUDA calibration on a CPU-only torch wheel must fail here rather
+    # than transcribe silently on CPU.
+    validate_selected_device(config.docling_device)
     converter = _get_media_converter(config, extension)
     try:
         result = converter.convert(source)

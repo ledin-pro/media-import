@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -13,7 +14,17 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
+from . import IMPORTER_VERSION
 from .archives import download_archive, extract_archive, inspect_archive
+from .asr_profile import (
+    AsrProfileError,
+    ProfileBranch,
+    build_profile,
+    clear_profile,
+    save_profile,
+    status_report,
+    validate_branch_engine,
+)
 from .config import EBOOK_FORMAT_PREFERENCE, Config, ConfigError, load_config
 from .conflicts import (
     EBOOK_VARIANT_WARNING,
@@ -41,7 +52,7 @@ from .markdown import render_document_markdown, render_media_markdown, title_fro
 from .office_security import REFERENCED_OFFICE_EXTENSIONS
 from .paths import atomic_write, output_path_for
 from .pdf_preflight import PdfPasswordRequired, inspect_pdf_encryption
-from .progress import ProgressReporter
+from .progress import ProgressReporter, _safe_text
 from .sources import resolve_source
 from .transcript_compare import compare_transcripts
 from .validate import validate_corpus
@@ -86,6 +97,8 @@ def _parser() -> argparse.ArgumentParser:
         child.add_argument(
             "--transcription-policy", choices=["prefer-existing", "missing", "force"]
         )
+        child.add_argument("--asr-profile", choices=["off", "auto"])
+        child.add_argument("--asr-profile-dir", type=Path)
         child.add_argument(
             "--transcription-provider",
             choices=["auto", "existing", "docling-mlx", "docling-native", "gigaam", "off"],
@@ -113,6 +126,31 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument("canonical", type=Path)
     compare.add_argument("variant", type=Path)
     compare.add_argument("--json", action="store_true", dest="json_output")
+
+    asr = subparsers.add_parser(
+        "asr-profile",
+        help="Inspect or manage the opt-in per-machine calibrated ASR profile.",
+    )
+    asr_commands = asr.add_subparsers(dest="asr_profile_command", required=True)
+    for name in ("status", "check"):
+        child = asr_commands.add_parser(name)
+        child.add_argument("--profile-dir", type=Path)
+        child.add_argument("--json", action="store_true", dest="json_output")
+    save = asr_commands.add_parser("save")
+    save.add_argument(
+        "--branch",
+        action="append",
+        default=[],
+        metavar="NAME=PROVIDER:MODEL:DEVICE",
+        help="Calibrated branch, for example ru=gigaam:v3_e2e_rnnt:cuda",
+    )
+    save.add_argument("--profile-dir", type=Path)
+    save.add_argument("--confirmed", action="store_true")
+    save.add_argument("--json", action="store_true", dest="json_output")
+    clear = asr_commands.add_parser("clear")
+    clear.add_argument("--profile-dir", type=Path)
+    clear.add_argument("--confirmed", action="store_true")
+    clear.add_argument("--json", action="store_true", dest="json_output")
     return parser
 
 
@@ -140,6 +178,8 @@ def _overrides(args: argparse.Namespace) -> dict[str, Any]:
         "language",
         "ocr_language",
         "transcription_policy",
+        "asr_profile",
+        "asr_profile_dir",
         "transcription_provider",
         "jobs",
         "verbose",
@@ -159,14 +199,16 @@ def _overrides(args: argparse.Namespace) -> dict[str, Any]:
 
 def _emit(value: dict[str, Any], json_output: bool) -> None:
     if json_output:
-        print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
+        payload = json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True)
+        print(_safe_text(payload, stream=sys.stdout))
         return
     if "message" in value:
-        print(value["message"])
+        print(_safe_text(str(value["message"]), stream=sys.stdout))
     for key, item in value.items():
         if key == "message":
             continue
-        print(f"{key}: {json.dumps(item, ensure_ascii=False, sort_keys=True)}")
+        line = f"{key}: {json.dumps(item, ensure_ascii=False, sort_keys=True)}"
+        print(_safe_text(line, stream=sys.stdout))
 
 
 def _safe_error_message(error: Exception, config: Config) -> str:
@@ -397,7 +439,7 @@ def _metadata(item: SourceItem, config: Config, status: str, content_kind: str) 
         "status": status,
         "language": config.transcription_language,
         "importer": "media-import",
-        "importer_version": "0.1.0",
+        "importer_version": IMPORTER_VERSION,
         "transcription_provider": config.transcription_provider
         if content_kind == "media_transcript"
         else None,
@@ -434,6 +476,10 @@ def _route_fields(config: Config) -> dict[str, Any]:
         "transcription_route_reason": config._route_reason,
         "route_warnings": list(config._route_warnings),
         "auto_routed": config._route_auto_detected,
+        "asr_profile_branch": config._route_profile_branch,
+        "asr_profile_device": config._route_profile_device,
+        "asr_profile_warnings": list(config._route_profile_warnings),
+        "resolved_docling_device": config.docling_device,
     }
 
 
@@ -1494,10 +1540,69 @@ def _parse_only(value: str) -> set[str]:
     return selected
 
 
+def _parse_branch_spec(value: str) -> tuple[str, ProfileBranch]:
+    """Parse `NAME=PROVIDER:MODEL:DEVICE` for `asr-profile save`."""
+
+    name, separator, remainder = value.partition("=")
+    name = name.strip().casefold()
+    if not separator or not name:
+        raise AsrProfileError(f"Invalid --branch {value!r}; expected NAME=PROVIDER:MODEL:DEVICE")
+    parts = [part.strip() for part in remainder.split(":")]
+    if len(parts) != 3 or not all(parts):
+        raise AsrProfileError(
+            f"Invalid --branch {value!r}; expected NAME=PROVIDER:MODEL:DEVICE"
+        )
+    provider, model, device = (part.casefold() for part in parts)
+    validate_branch_engine(name, provider, device)
+    return name, ProfileBranch(provider=provider, model=model, device=device)
+
+
+def _asr_profile_command(args: argparse.Namespace) -> int:
+    directory = args.profile_dir.resolve() if args.profile_dir else None
+    if args.asr_profile_command in {"status", "check"}:
+        mode = os.environ.get("MEDIA_IMPORT_ASR_PROFILE", "auto").strip().casefold() or "auto"
+        report = status_report(mode, directory)
+        if args.asr_profile_command == "check":
+            state = report["profile"]["state"]
+            report["ok"] = state in {"fresh", "disabled"}
+        _emit(report, args.json_output)
+        if args.asr_profile_command == "check" and not report["ok"]:
+            return 1
+        return 0
+    if args.asr_profile_command == "save":
+        if not args.branch:
+            raise AsrProfileError("asr-profile save requires at least one --branch")
+        branches: dict[str, ProfileBranch] = {}
+        for value in args.branch:
+            name, branch = _parse_branch_spec(value)
+            branches[name] = branch
+        profile = build_profile(branches)
+        destination = save_profile(directory, profile, confirmed=args.confirmed)
+        _emit(
+            {
+                "message": "Calibrated ASR profile saved",
+                "path": str(destination),
+                "branches": {name: value.public_dict() for name, value in branches.items()},
+            },
+            args.json_output,
+        )
+        return 0
+    if args.asr_profile_command == "clear":
+        destination = clear_profile(directory, confirmed=args.confirmed)
+        _emit(
+            {"message": "Calibrated ASR profile removed", "path": str(destination)},
+            args.json_output,
+        )
+        return 0
+    raise ConfigError(f"Unsupported asr-profile command: {args.asr_profile_command}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "asr-profile":
+            return _asr_profile_command(args)
         if args.command == "validate":
             result = validate_corpus(
                 args.output_dir.resolve(), args.source.resolve() if args.source else None

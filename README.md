@@ -33,6 +33,17 @@ ffmpeg -version
 ffprobe -version
 ```
 
+For native Windows audio/video setup and per-machine ASR selection, see
+[Windows audio and video import](references/windows.md). Use a separate Python
+virtual environment and put the directory containing `ffmpeg.exe` and
+`ffprobe.exe` on the PowerShell process's `PATH`. See the
+[`mxl-win` qualification report](scripts/MXL-WIN.md) for the tested environment,
+model results, and reproducible commands.
+
+For agent installation from a checkout, copy `SKILL.md` and the complete
+`references/` directory into your agent's `media-import` skill directory. The
+Python wheel installs the CLI, not the skill or its references.
+
 ## Install for development
 
 ```bash
@@ -49,7 +60,8 @@ python -m pip install 'docling-gigaam>=0.1,<0.2' 'pro-ledin-docling-ebook>=0.2,<
 ```
 
 The published `docling` package supplies standard document support, while
-`docling-slim[format-video]` supplies the current video/ASR dependencies.
+`docling-slim[format-audio]` supplies the ASR dependencies. Video frame
+sampling uses the standard Docling dependencies; speaker diarization is disabled.
 The platform-appropriate Whisper backend is declared directly because it is also
 used by the automatic language detector: MLX Whisper on Apple Silicon and native
 Whisper on supported non-Apple Python versions. Docling media conversion and

@@ -1,0 +1,109 @@
+name: Test
+
+# Lightweight cross-platform checks. No models are downloaded, no GPU is used,
+# and no media is converted: every test that would touch a model runtime uses a
+# fake. The matrix installs only the libraries the *tests* import.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  # Reproducible test tooling.
+  PYTEST: pytest==8.3.5
+
+jobs:
+  lint:
+    name: Lint and type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Create environment
+        run: uv venv --python 3.12
+      - name: Install tooling
+        run: |
+          uv pip install --python .venv ruff==0.11.13 mypy==1.15.0 ${{ env.PYTEST }}
+          uv pip install --python .venv -e . --no-deps
+      - name: Ruff
+        run: uv run --python .venv --no-project ruff check src tests
+      - name: Mypy
+        run: uv run --python .venv --no-project mypy src/pro/ledin/media_import
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Create environment and install the package
+        # --no-deps keeps torch/docling/whisper out of CI; the package itself
+        # only needs stdlib at import time.
+        run: |
+          uv venv --python ${{ matrix.python }}
+          uv pip install --python .venv -e . --no-deps
+      - name: Install test-only libraries
+        # These three are imported directly by existing tests. They are small,
+        # pure-Python, and pull in no model weights.
+        run: |
+          uv pip install --python .venv ${{ env.PYTEST }} "docling-core>=2.91,<3" "pro-ledin-docling-ebook>=0.2,<0.3" "pillow>=10"
+      - name: Run tests
+        run: uv run --python .venv --no-project python -m pytest -q --no-header
+
+  packaging:
+    name: Wheel builds and resolves without a compiler
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Build wheel
+        run: uv build --out-dir dist --wheel
+      - name: Install the wheel into a clean environment
+        run: |
+          uv venv --python 3.12 .wheel-env
+          uv pip install --python .wheel-env dist/*.whl --no-deps
+      - name: Import the package and its entry point
+        # `--no-project` prevents uv from re-resolving the sibling checkouts in
+        # [tool.uv.sources], so this exercises exactly what was published.
+        run: |
+          uv run --python .wheel-env --no-project python -c \
+            "import pro.ledin.media_import as m; print(m.__version__)"
+          uv run --python .wheel-env --no-project media-import --help
+      - name: Resolve the declared Windows dependency graph
+        # --no-sources ignores the local sibling checkouts, exactly like a fresh
+        # clone from the repository or PyPI. Resolving (not installing) for
+        # Windows proves the dependency set builds no C extensions.
+        run: |
+          uv pip compile pyproject.toml \
+            --no-sources \
+            --python-platform x86_64-pc-windows-msvc \
+            --python-version 3.12 \
+            --extra dev \
+            --quiet \
+            -o windows-requirements.txt
+          if grep -qiE "^(webrtcvad|resemblyzer|librosa)==" windows-requirements.txt; then
+            echo "::error::The voice-activity/diarization C extension must not be a dependency"
+            exit 1
+          fi
+          grep -iE "^(whisper-s2t-reborn)==" windows-requirements.txt

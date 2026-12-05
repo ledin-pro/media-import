@@ -5,7 +5,6 @@ import importlib.util
 import mimetypes
 import os
 import shutil
-import subprocess
 import tempfile
 import time
 from dataclasses import dataclass
@@ -22,6 +21,7 @@ from .office_security import (
 from .paths import is_within
 from .pdf_preflight import PdfPasswordRequired, decrypted_pdf, inspect_pdf_encryption
 from .progress import ProgressReporter
+from .subprocesses import run_quiet
 
 
 class DoclingDocumentError(RuntimeError):
@@ -68,13 +68,7 @@ def _pandoc(source: Path) -> FallbackResult:
     executable = shutil.which("pandoc")
     if executable is None:
         raise DoclingDocumentError("Pandoc fallback is not installed")
-    completed = subprocess.run(
-        [executable, str(source), "--to", "gfm"],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    )
+    completed = run_quiet([executable, str(source), "--to", "gfm"], timeout=600)
     if completed.returncode != 0 or not completed.stdout.strip():
         message = completed.stderr.strip() or "Pandoc returned empty output"
         raise DoclingDocumentError(f"Pandoc fallback failed: {message}")
@@ -146,13 +140,8 @@ def _ocr_script(
                 )
         with decrypted_pdf(source) as ocr_source:
             command[1] = str(ocr_source)
-            completed = subprocess.run(
-                command,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=config.ocr_timeout_seconds,
-                env=environment,
+            completed = run_quiet(
+                command, timeout=config.ocr_timeout_seconds, env=environment
             )
         markdown_path = Path(output_dir) / f"{source.stem}.md"
         if completed.returncode != 0 or not markdown_path.exists():

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import IMPORTER_VERSION
 from .paths import atomic_write
 
 SCHEMA_VERSION = 1
@@ -16,7 +17,7 @@ def new_manifest(config: dict[str, Any], source: dict[str, Any]) -> dict[str, An
     return {
         "schema_version": SCHEMA_VERSION,
         "importer": "media-import",
-        "importer_version": "0.1.0",
+        "importer_version": IMPORTER_VERSION,
         "created_at": now,
         "updated_at": now,
         "config": config,
