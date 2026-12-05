@@ -154,7 +154,7 @@ The reference host also ran a warmed, offline GigaAM v3 RNNT CPU baseline over
 the private meeting recording, with a warm model cache and fresh corpus and
 conversion caches per run. Its numeric results, cleanup evidence, and any
 redacted summaries stay in the local qualification artifacts by design and are
-not published here. The private recording and its source copy were removed, the
+not published here. The temporary source copy was removed, the
 generated outputs and cached conversions were deleted, and the original
 recording was not modified; the staging directory was verified absent.
 
@@ -173,8 +173,13 @@ acceptance run:
 - The three timed runs and the native route checks used a Windows-port wheel
   built from the pre-hardening port snapshot (`7ca7a69`) described in the spec.
   The integration candidate on this branch adds profile hardening and other
-  changes; a wheel built here was not re-measured on the reference host, so
-  don't attribute these wall times to the current wheel.
+  changes. On 2026-12-05, the reference host installed the reviewed wheel
+  (`44e4b8c`, included in `ac64a7d`) with published dependencies into a fresh
+  native Python 3.12.16 environment. Dependency checks, all 10 skill files,
+  idempotent reinstall, and read-only discovery followed by isolated profile
+  save/check passed. All five stages passed for local audio, video, text,
+  VTT, ZIP, FB2 (`skip`), a file URI, and public HTTPS audio. The private
+  performance measurements were not repeated or attributed to the new wheel.
 - The `results/mxl-win-2026-12-04/` JSON files record which run produced them;
   the native fixture summary predates the optional-dependency and public HTTPS
   reruns, and `targeted-fixture-stages.json` holds the later public HTTPS and

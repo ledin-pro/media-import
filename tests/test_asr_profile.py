@@ -1491,5 +1491,5 @@ def test_available_memory_returns_none_when_the_host_cannot_report(
     def no_sysconf(name):
         raise ValueError(name)
 
-    monkeypatch.setattr(profile_module.os, "sysconf", no_sysconf)
+    monkeypatch.setattr(profile_module.os, "sysconf", no_sysconf, raising=False)
     assert profile_module.available_memory_bytes() is None
