@@ -920,7 +920,10 @@ def status_report(mode: str, directory: Path | None = None) -> dict[str, Any]:
         if (status.gpu.hardware or status.gpu.available)
         else detect_gpu()
     )
-    baseline = CPU_DEVICE if is_windows() and not live_gpu.available else live_gpu.device
+    # `device_baseline` is the documented default route, not the best available
+    # capability. Windows always starts from CPU even when an NVIDIA GPU exists;
+    # `asr_capability` below reports what the installed stack could use.
+    baseline = CPU_DEVICE if is_windows() else live_gpu.device
     reported = live_gpu.public_dict()
     # Hardware inventory is reported even with no saved profile, so a user can
     # see what the host reports before calibrating. `asr_capability` stays
@@ -934,6 +937,9 @@ def status_report(mode: str, directory: Path | None = None) -> dict[str, Any]:
         "device_baseline": baseline,
         "hardware": {
             "adapters": hardware_adapters,
+            "cpu": cpu_inventory(),
+            "available_memory_bytes": available_memory_bytes(),
+            "engines": engine_inventory(),
             "asr_capability": {
                 "available": capability.get("available", False),
                 "device": capability.get("device", CPU_DEVICE),
@@ -993,3 +999,172 @@ def validate_selected_device(device: str) -> None:
                 "The calibrated ASR profile selects MPS, but this machine is not "
                 "Apple Silicon. Refusing to fall back to CPU silently."
             )
+
+
+def _macos_cpu_name() -> str | None:
+    """Read the marketing CPU name with one bounded local syscall."""
+
+    try:
+        completed = run_quiet(["sysctl", "-n", "machdep.cpu.brand_string"], timeout=5)
+    except (OSError, ValueError):
+        return None
+    if completed.returncode != 0:
+        return None
+    name = (completed.stdout or "").strip()
+    return name or None
+
+
+def _linux_cpu_name() -> str | None:
+    try:
+        text = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() in {"model name", "Model", "Hardware"}:
+            name = value.strip()
+            if name:
+                return name
+    return None
+
+
+def cpu_inventory() -> dict[str, Any]:
+    """Report the local CPU without importing a model runtime.
+
+    Read-only and bounded: environment/stdlib reads plus, on macOS, one
+    ``sysctl`` call. Physical-core counts are left ``None`` when the platform
+    does not expose them cheaply, rather than guessed.
+    """
+
+    name: str | None
+    processors = ""
+    if is_windows():
+        name = os.environ.get("PROCESSOR_IDENTIFIER", "").strip() or None
+        processors = os.environ.get("NUMBER_OF_PROCESSORS", "").strip()
+    else:
+        if platform.system() == "Darwin":
+            name = _macos_cpu_name()
+        elif platform.system() == "Linux":
+            name = _linux_cpu_name()
+        else:
+            name = None
+        name = name or platform.processor().strip() or None
+    logical = os.cpu_count()
+    if logical is None and processors.isdigit():
+        logical = int(processors)
+    return {
+        "name": name or "unknown",
+        "logical_cores": logical,
+        "physical_cores": None,
+        "machine": platform.machine() or "unknown",
+    }
+
+
+def _windows_available_memory() -> int | None:
+    """Available physical memory via the Win32 API, without an extra package."""
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+    except ImportError:
+        return None
+
+    class MemoryStatusEx(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", wintypes.DWORD),
+            ("dwMemoryLoad", wintypes.DWORD),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    status = MemoryStatusEx()
+    status.dwLength = ctypes.sizeof(MemoryStatusEx)
+    try:
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        ok = kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    except (AttributeError, OSError):
+        return None
+    if not ok:
+        return None
+    return int(status.ullAvailPhys)
+
+
+def _posix_available_memory() -> int | None:
+    if platform.system() == "Darwin":
+        return _macos_available_memory()
+    try:
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        pages = os.sysconf("SC_AVPHYS_PAGES")
+    except (AttributeError, OSError, ValueError):
+        return None
+    if not isinstance(page_size, int) or not isinstance(pages, int):
+        return None
+    if page_size <= 0 or pages <= 0:
+        return None
+    return page_size * pages
+
+
+def _macos_available_memory() -> int | None:
+    """Free + inactive pages from one bounded `vm_stat` read.
+
+    macOS has no ``SC_AVPHYS_PAGES``; ``vm_stat`` is the local, dependency-free
+    source the OS itself exposes.
+    """
+
+    try:
+        completed = run_quiet(["vm_stat"], timeout=5)
+    except (OSError, ValueError):
+        return None
+    if completed.returncode != 0:
+        return None
+    page_size = 4096
+    pages: int | None = None
+    for line in (completed.stdout or "").splitlines():
+        label, _, value = line.partition(":")
+        if label.strip() == "page size of":
+            digits = re.search(r"(\d+)", value)
+            if digits:
+                page_size = int(digits.group(1))
+        elif label.strip() in {"Pages free", "Pages inactive"}:
+            digits = re.search(r"(\d+)", value)
+            if digits:
+                pages = (pages or 0) + int(digits.group(1))
+    if pages is None or page_size <= 0:
+        return None
+    return pages * page_size
+
+
+def available_memory_bytes() -> int | None:
+    """Locally measurable available RAM, or ``None`` when the host cannot say.
+
+    Read-only: a single Win32 memory query or ``os.sysconf``. No package, model,
+    or network import is involved.
+    """
+
+    return _windows_available_memory() if is_windows() else _posix_available_memory()
+
+
+def engine_inventory() -> dict[str, Any]:
+    """Report installed engine packages and the device the shipped stack can use.
+
+    ``packages`` comes from package metadata only (``importlib.metadata``), so it
+    stays cheap and never imports the runtime. ``asr_device`` / ``gpu_available``
+    state capability: presence of a package does not mean this machine can
+    accelerate it.
+    """
+
+    versions = engine_fingerprint()
+    capability = detect_gpu()
+    return {
+        "packages": [
+            {"package": package, "version": versions.get(package)}
+            for package in ENGINE_PACKAGES
+        ],
+        "asr_device": capability.device if capability.available else CPU_DEVICE,
+        "gpu_available": capability.available,
+    }

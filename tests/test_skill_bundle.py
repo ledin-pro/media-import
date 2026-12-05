@@ -63,6 +63,120 @@ def test_bundle_reports_a_broken_link_instead_of_installing_it(tmp_path: Path) -
         skill_bundle.verify_bundle(broken)
 
 
+def synthetic_bundle(root: Path, links: str) -> Path:
+    """A minimal bundle whose SKILL.md carries the given link markdown."""
+
+    (root / "references").mkdir(parents=True)
+    (root / "references" / "routing.md").write_text("# Routing\n", encoding="utf-8")
+    (root / "SKILL.md").write_text(f"# Skill\n\n{links}\n", encoding="utf-8")
+    return root
+
+
+def use_bundle(monkeypatch, root: Path) -> None:
+    monkeypatch.setattr(skill_bundle, "_packaged_root", lambda: root)
+    monkeypatch.setattr(skill_bundle, "_checkout_root", lambda: None)
+
+
+def test_bundle_links_must_name_a_distributed_file(tmp_path: Path, monkeypatch) -> None:
+    # A file that exists beside the bundle is still not part of what gets
+    # installed, so a link to it would break in the installed copy.
+    root = synthetic_bundle(tmp_path / "bundle", "Read [notes](notes.txt).")
+    (root / "notes.txt").write_text("local only\n", encoding="utf-8")
+    use_bundle(monkeypatch, root)
+    with pytest.raises(SkillBundleError, match="notes.txt"):
+        skill_bundle.verify_bundle(root)
+
+
+def test_bundle_links_cannot_climb_out_of_the_bundle(tmp_path: Path, monkeypatch) -> None:
+    root = synthetic_bundle(tmp_path / "bundle", "Read [secret](../outside.md).")
+    (tmp_path / "outside.md").write_text("# Outside\n", encoding="utf-8")
+    use_bundle(monkeypatch, root)
+    with pytest.raises(SkillBundleError, match="outside.md"):
+        skill_bundle.verify_bundle(root)
+
+
+def test_bundle_links_allow_anchors_and_external_urls(tmp_path: Path, monkeypatch) -> None:
+    root = synthetic_bundle(
+        tmp_path / "bundle",
+        "\n".join(
+            [
+                "- [jump](#first-import)",
+                "- [web](https://example.com/windows)",
+                "- [mail](mailto:someone@example.com)",
+                "- [routes](references/routing.md#branches)",
+            ]
+        ),
+    )
+    use_bundle(monkeypatch, root)
+    skill_bundle.verify_bundle(root)
+    assert skill_bundle.relative_links("[jump](#first-import)") == []
+    assert skill_bundle.relative_links("[routes](references/routing.md#branches)") == [
+        "references/routing.md"
+    ]
+
+
+def test_install_rejects_a_symlinked_destination(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle"
+    skill_bundle.install_skill(bundle)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = tmp_path / "linked"
+    link.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(SkillBundleError, match="symbolic link|reparse"):
+        skill_bundle.install_skill(link)
+    assert sorted(path.name for path in outside.iterdir()) == []
+
+
+def test_install_rejects_a_symlinked_bundle_file(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "checkout"
+    shutil.copytree(ROOT / "references", source / "references")
+    shutil.copyfile(ROOT / "SKILL.md", source / "SKILL.md")
+    use_bundle(monkeypatch, source)
+    (source / "references" / "routing.md").unlink()
+    secret = tmp_path / "secret.md"
+    secret.write_text("private\n", encoding="utf-8")
+    (source / "references" / "routing.md").symlink_to(secret)
+
+    with pytest.raises(SkillBundleError, match="symbolic link|reparse"):
+        skill_bundle.install_skill(tmp_path / "destination")
+
+
+def test_install_rejects_a_destination_file_that_is_a_symlink(tmp_path: Path) -> None:
+    destination = tmp_path / "media-import"
+    skill_bundle.install_skill(destination)
+    secret = tmp_path / "secret.md"
+    secret.write_text("private\n", encoding="utf-8")
+    target = destination / "references" / "routing.md"
+    target.unlink()
+    target.symlink_to(secret)
+
+    with pytest.raises(SkillBundleError, match="symbolic link|reparse"):
+        skill_bundle.install_skill(destination, force=True)
+    assert secret.read_text(encoding="utf-8") == "private\n"
+
+
+def test_replacement_of_a_file_goes_through_atomic_write(tmp_path: Path, monkeypatch) -> None:
+    destination = tmp_path / "media-import"
+    skill_bundle.install_skill(destination)
+    (destination / "references" / "routing.md").write_text("edited\n", encoding="utf-8")
+
+    calls: list[Path] = []
+    original = skill_bundle.atomic_write
+
+    def recording(path, content, roots):
+        calls.append(path)
+        return original(path, content, roots)
+
+    monkeypatch.setattr(skill_bundle, "atomic_write", recording)
+    skill_bundle.install_skill(destination, force=True)
+    assert destination / "references" / "routing.md" in calls
+
+    # No temporary or backup files are left behind.
+    names = sorted(path.name for path in destination.rglob("*") if path.is_file())
+    assert not any(name.endswith(".tmp") for name in names)
+
+
 # -------------------------------------------------------------- clean install
 
 

@@ -901,6 +901,7 @@ def _candidate_summary(
             "steady_state": {
                 "excludes_first_run": cold_model_cache,
                 "run_count": len(steady_runs),
+                "warm_run_count": len(steady_runs),
                 "wall_seconds": _stats(
                     [run.wall_seconds for run in steady_runs], 3
                 ),
@@ -971,8 +972,11 @@ def _gate_comparison(
         )
         repetitions_ok = (
             not smoke
-            and summary["valid_run_count"] >= required_repetitions
-            and baseline_summary["valid_run_count"] >= required_repetitions
+            and int(steady.get("warm_run_count") or 0) >= required_repetitions
+            and int(
+                ((baseline_summary.get("steady_state") or {}).get("warm_run_count")) or 0
+            )
+            >= required_repetitions
         )
         wall_ok = (
             wall_reduction is not None
@@ -1278,6 +1282,12 @@ def run_benchmark(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         )
     if smoke:
         warnings.append("smoke mode uses one run per candidate; gates are not claimed")
+    if cold_model_cache and not smoke and repetitions <= DEFAULT_REPETITIONS:
+        warnings.append(
+            "cold-model-cache run is excluded from steady state; use at least "
+            f"{DEFAULT_REPETITIONS + 1} repetitions so {DEFAULT_REPETITIONS} warm "
+            "runs remain for the gate"
+        )
 
     summaries: list[dict[str, Any]] = []
     run_failures = 0

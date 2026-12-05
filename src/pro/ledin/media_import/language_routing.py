@@ -712,6 +712,24 @@ def _resolve_russian_route(
             status=status,
             auto_detected=auto_detected,
         )
+    # GigaAM is the *standard* Russian route. A saved Russian calibration for a
+    # different local engine still governs the branch, so try the profile before
+    # reporting a fallback. A profile that itself pins GigaAM cannot run either,
+    # so it takes the documented fallback; a required-GPU profile fails closed
+    # inside `_route_with_profile` instead of being silently downgraded.
+    selected = status.branches.get("ru") if status is not None else None
+    if selected is not None and selected.provider != "gigaam":
+        return _route_with_profile(
+            config,
+            detection,
+            provider="auto",
+            model=config.transcription_model,
+            language="ru",
+            reason="gigaam-unavailable-fallback",
+            branch="ru",
+            status=status,
+            auto_detected=auto_detected,
+        )
     warning = (
         "Auto language routing selected Russian, but GigaAM is unavailable "
         f"({availability_reason}); falling back to Docling Whisper auto."

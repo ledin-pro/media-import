@@ -195,3 +195,166 @@ def test_unavailable_detection_is_not_cached(tmp_path: Path) -> None:
     assert first.status == "unavailable"
     assert second.status == "unavailable"
     assert detector.calls == 2
+
+
+def test_saved_russian_profile_survives_gigaam_being_unavailable(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A valid saved Russian non-GigaAM engine must not be thrown away.
+
+    The GigaAM availability probe only decides the *standard* Russian route.
+    If the user calibrated another local engine for Russian, that selection
+    still governs the branch and must not be replaced by Whisper auto.
+    """
+
+    from pro.ledin.media_import.asr_profile import GpuInfo, ProfileBranch, ProfileStatus
+
+    profile = ProfileStatus(
+        state="fresh",
+        mode="auto",
+        path=tmp_path / "profiles" / "machine.json",
+        branches={"ru": ProfileBranch("docling-native", "whisper_turbo", "cpu")},
+        gpu=GpuInfo(available=False),
+    )
+    monkeypatch.setattr(
+        routing,
+        "gigaam_route_available",
+        lambda config: (False, "docling-gigaam is not installed"),
+    )
+
+    resolved = routing.resolve_media_route(
+        "source.wav",
+        make_config(tmp_path),
+        detector=FakeDetector(confident("ru")),
+        profile=profile,
+    )
+
+    assert resolved.transcription_provider == "docling-native"
+    assert resolved.transcription_model == "whisper_turbo"
+    assert resolved.transcription_language == "ru"
+    assert resolved._route_reason == "calibrated-profile:ru"
+    assert resolved._route_profile_branch == "ru"
+    assert resolved._route_warnings == ()
+
+
+def test_saved_russian_gpu_profile_still_fails_closed_without_gigaam(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A required-GPU Russian profile must not fall back when GigaAM is absent."""
+
+    import pytest
+
+    from pro.ledin.media_import.asr_profile import (
+        AsrProfileDeviceError,
+        GpuInfo,
+        ProfileBranch,
+        ProfileStatus,
+    )
+
+    profile = ProfileStatus(
+        state="fresh",
+        mode="auto",
+        path=tmp_path / "profiles" / "machine.json",
+        branches={"ru": ProfileBranch("docling-native", "whisper_turbo", "cuda")},
+        gpu=GpuInfo(available=False),
+    )
+    monkeypatch.setattr(
+        routing,
+        "gigaam_route_available",
+        lambda config: (False, "docling-gigaam is not installed"),
+    )
+
+    with pytest.raises(AsrProfileDeviceError, match="Refusing to fall back to CPU"):
+        routing.resolve_media_route(
+            "source.wav",
+            make_config(tmp_path),
+            detector=FakeDetector(confident("ru")),
+            profile=profile,
+        )
+
+
+def test_stale_or_invalid_russian_profile_falls_back_to_gigaam_route(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A profile that cannot apply leaves the standard Russian route intact."""
+
+    from pro.ledin.media_import.asr_profile import GpuInfo, ProfileBranch, ProfileStatus
+
+    profile = ProfileStatus(
+        state="stale",
+        mode="auto",
+        path=tmp_path / "profiles" / "machine.json",
+        reasons=("engine-changed:torch",),
+        branches={"ru": ProfileBranch("docling-native", "whisper_turbo", "cpu")},
+        gpu=GpuInfo(available=False),
+    )
+    monkeypatch.setattr(
+        routing, "gigaam_route_available", lambda config: (True, "available")
+    )
+
+    resolved = routing.resolve_media_route(
+        "source.wav",
+        make_config(tmp_path),
+        detector=FakeDetector(confident("ru")),
+        profile=profile,
+    )
+
+    assert resolved.transcription_provider == "gigaam"
+    assert resolved._route_reason == "confident-russian"
+    assert resolved._route_profile_branch is None
+    assert resolved._route_warnings
+
+
+def test_gigaam_unavailable_without_a_profile_keeps_the_documented_fallback(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        routing, "gigaam_route_available", lambda config: (False, "not installed")
+    )
+    resolved = routing.resolve_media_route(
+        "source.wav",
+        make_config(tmp_path),
+        detector=FakeDetector(confident("ru")),
+    )
+    assert resolved.transcription_provider == "auto"
+    assert resolved.transcription_language == "ru"
+    assert resolved._route_reason == "gigaam-unavailable-fallback"
+    assert "falling back" in resolved._route_warnings[0]
+
+
+def test_saved_gigaam_russian_profile_falls_back_when_gigaam_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A saved GigaAM selection cannot run without GigaAM; fall back cleanly."""
+
+    from pro.ledin.media_import.asr_profile import (
+        GpuInfo,
+        ProfileBranch,
+        ProfileStatus,
+    )
+
+    profile = ProfileStatus(
+        state="fresh",
+        mode="auto",
+        path=tmp_path / "profiles" / "machine.json",
+        branches={"ru": ProfileBranch("gigaam", "v3_e2e_rnnt", "cpu")},
+        gpu=GpuInfo(available=False),
+    )
+    monkeypatch.setattr(
+        routing,
+        "gigaam_route_available",
+        lambda config: (False, "docling-gigaam is not installed"),
+    )
+
+    resolved = routing.resolve_media_route(
+        "source.wav",
+        make_config(tmp_path),
+        detector=FakeDetector(confident("ru")),
+        profile=profile,
+    )
+
+    assert resolved.transcription_provider == "auto"
+    assert resolved.transcription_language == "ru"
+    assert resolved._route_reason == "gigaam-unavailable-fallback"
+    assert resolved._route_profile_branch is None
+    assert "falling back" in resolved._route_warnings[0]

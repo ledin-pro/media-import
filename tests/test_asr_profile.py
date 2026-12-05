@@ -125,13 +125,14 @@ def test_discovery_leaves_the_whole_user_tree_untouched(tmp_path: Path, monkeypa
     (home / "untouched.txt").write_text("keep\n", encoding="utf-8")
     monkeypatch.setenv("MEDIA_IMPORT_ASR_PROFILE_DIR", str(home / "profiles"))
     before = _snapshot(tmp_path)
+    torch_before = "torch" in sys.modules
 
     for command in ("status", "check"):
         cli.main(["asr-profile", command, "--json"])
 
     assert _snapshot(tmp_path) == before
     assert not (home / "profiles").exists()
-    assert "torch" not in sys.modules
+    assert ("torch" in sys.modules) == torch_before
 
 
 def test_status_off_never_looks_for_a_file(tmp_path: Path) -> None:
@@ -456,6 +457,24 @@ def test_windows_defaults_to_a_cpu_baseline(tmp_path: Path, monkeypatch) -> None
     monkeypatch.setattr(profile_module, "is_windows", lambda: True)
     report = status_report("auto", tmp_path / "profiles")
     assert report["device_baseline"] == "cpu"
+    # The CPU baseline is the Windows default, independent of capability: an
+    # NVIDIA adapter may still be listed while the baseline stays CPU.
+    assert report["hardware"]["cpu"]["name"]
+    assert report["hardware"]["asr_capability"]["device"] == "cpu"
+
+
+def test_windows_cpu_baseline_is_stable_even_with_a_capable_gpu(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(profile_module, "detect_gpu", lambda: cuda_gpu())
+    monkeypatch.setattr(profile_module, "is_windows", lambda: True)
+    report = status_report("auto", tmp_path / "profiles")
+    assert report["device_baseline"] == "cpu"
+    assert report["hardware"]["asr_capability"] == {
+        "available": True,
+        "device": "cuda",
+        "vendor": "nvidia",
+    }
 
 
 # ------------------------------------------------------------------ CLI surface
@@ -1095,11 +1114,24 @@ def test_status_report_separates_reported_hardware_from_capability(
 
 
 def test_status_does_not_import_models(monkeypatch) -> None:
-    """status/check must stay model-free; only execution validates CUDA."""
+    """status/check must stay model-free; only execution validates CUDA.
+
+    Compares against the state before the call instead of assuming torch is
+    absent: another test may have left a fake torch module installed.
+    """
+    import sys
+
+    before = "torch" in sys.modules
+    profile_status("auto", None)
+    assert ("torch" in sys.modules) == before
+
+
+def test_hardware_probe_does_not_import_torch(monkeypatch) -> None:
     import sys
 
     monkeypatch.delitem(sys.modules, "torch", raising=False)
-    profile_status("auto", None)
+    monkeypatch.setattr(profile_module, "detect_gpu", cpu_gpu)
+    status_report("auto", None)
     assert "torch" not in sys.modules
 
 
@@ -1395,3 +1427,69 @@ def test_profile_commands_leave_the_users_default_directory_untouched(
     assert profile_module.default_profile_dir() == user_default.resolve()
     assert profile_module.profile_status("auto").state == "missing"
     assert not user_default.exists()
+
+
+# ------------------------------------------------ inventory / CPU / memory
+
+
+def test_status_report_includes_cpu_memory_and_engine_inventory(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(profile_module, "detect_gpu", cpu_gpu)
+    report = status_report("auto", tmp_path / "profiles")
+    hardware = report["hardware"]
+
+    cpu = hardware["cpu"]
+    assert cpu["name"]
+    assert cpu["machine"]
+    assert isinstance(cpu["logical_cores"], int) and cpu["logical_cores"] > 0
+
+    assert isinstance(hardware["available_memory_bytes"], int)
+    assert hardware["available_memory_bytes"] > 0
+
+    engines = hardware["engines"]
+    packages = {entry["package"] for entry in engines["packages"]}
+    assert "torch" in packages and "docling-gigaam" in packages
+    assert engines["asr_device"] == "cpu"
+    assert engines["gpu_available"] is False
+
+
+def test_cpu_inventory_on_windows_reads_the_environment(monkeypatch) -> None:
+    monkeypatch.setattr(profile_module, "is_windows", lambda: True)
+    monkeypatch.setenv("PROCESSOR_IDENTIFIER", "Intel64 Family 6 Model 186")
+    monkeypatch.setenv("NUMBER_OF_PROCESSORS", "16")
+    monkeypatch.setattr(profile_module.os, "cpu_count", lambda: None)
+
+    cpu = profile_module.cpu_inventory()
+    assert cpu["name"] == "Intel64 Family 6 Model 186"
+    assert cpu["logical_cores"] == 16
+
+
+def test_cpu_inventory_tolerates_a_missing_identifier(monkeypatch) -> None:
+    monkeypatch.setattr(profile_module, "is_windows", lambda: True)
+    monkeypatch.delenv("PROCESSOR_IDENTIFIER", raising=False)
+    monkeypatch.delenv("NUMBER_OF_PROCESSORS", raising=False)
+    monkeypatch.setattr(profile_module.os, "cpu_count", lambda: None)
+
+    cpu = profile_module.cpu_inventory()
+    assert cpu["name"] == "unknown"
+    assert cpu["logical_cores"] is None
+    assert cpu["physical_cores"] is None
+
+
+def test_available_memory_is_measurable_here() -> None:
+    value = profile_module.available_memory_bytes()
+    assert value is not None and value > 0
+
+
+def test_available_memory_returns_none_when_the_host_cannot_report(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(profile_module, "is_windows", lambda: False)
+    monkeypatch.setattr(profile_module.platform, "system", lambda: "Linux")
+
+    def no_sysconf(name):
+        raise ValueError(name)
+
+    monkeypatch.setattr(profile_module.os, "sysconf", no_sysconf)
+    assert profile_module.available_memory_bytes() is None
