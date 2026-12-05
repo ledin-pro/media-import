@@ -156,7 +156,19 @@ not for `media-import`. Do not enable this route as an integrated profile.
   public WAV. FLEURS supports WER and timestamp sanity checks, not alignment
   accuracy or long-form meeting quality claims.
 
-## Vulkan experiment (full comparison pending)
+## Vulkan experiment: same binary on CPU and Radeon
+
+On 20 Russian FLEURS utterances, with three warm repetitions per device, CPU
+wall time was **162.023 s** median (150.776–164.763), and Vulkan was **132.086 s**
+(128.512–147.948). WER was **7.744%** on CPU and **7.071%** on Vulkan. A separate
+profiled run selected the physical Radeon (`Vulkan0`) and logged 170 timed
+inference operations; the same binary with `--no-gpu` showed CPU buffers and no
+Vulkan operations. All six timed repetitions passed validation without profiling.
+
+The **18.477%** wall-time reduction missed the predeclared **20%** threshold even
+though WER improved by **0.673 percentage points**. This experiment does not
+qualify full-import acceleration or propose a GPU integration. See the
+[raw public summary](results/mxl-win-2026-12-05/vulkan-vs-cpu.json).
 
 A separate experiment compares one pinned native `whisper.cpp` build's Vulkan
 route against the same executable's CPU negative control (`--no-gpu`). The
