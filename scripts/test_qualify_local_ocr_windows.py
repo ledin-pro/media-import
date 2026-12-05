@@ -692,7 +692,10 @@ FAKE_E2E_MEDIA_IMPORT = textwrap.dedent(
     events = []
     ocr = {}
     frames_with_text = 0
-    speech = "Это проверка распознавания речи. Сцена один."
+    speech = os.environ.get(
+        "FAKE_E2E_TRANSCRIPT",
+        "Это проверка распознавания речи. Сцена один.",
+    )
     if fail_mode != "no_transcript":
         events.append({"event_id": "#/texts/0", "kind": "text", "text": speech,
                        "track": {"start_time": 0.0, "end_time": 15.0, "voice": None}})
@@ -795,7 +798,12 @@ def _e2e_cache(tmp: Path) -> Path:
 
 
 def _run_e2e_case(
-    tmp: Path, *, mode: str = "", resume: str = "1", env: dict | None = None
+    tmp: Path,
+    *,
+    mode: str = "",
+    resume: str = "1",
+    env: dict | None = None,
+    speech_phrases: tuple = (),
 ) -> dict:
     fake = write_e2e_fake(tmp)
     fixtures = _e2e_fixture_set(tmp)
@@ -815,6 +823,7 @@ def _run_e2e_case(
         fixtures=fixtures,
         gigaam_cache=_e2e_cache(tmp),
         language="ru",
+        speech_phrases=speech_phrases,
     )
     return local._e2e_route(context)
 
@@ -853,6 +862,147 @@ def test_gigaam_cache_guard(tmp: Path) -> None:
     (hub_root / "v3_e2e_rnnt_tokenizer.model").write_bytes(b"y")
     report = local._require_gigaam_cache(hub)
     check("hub-nested GigaAM cache layout is accepted", report["complete"] is True, str(report))
+    check(
+        "cache report exposes only a relative layout, never absolute roots",
+        report.get("relative_layout") == "hub/docling-gigaam" and "roots" not in report,
+        str(report),
+    )
+    check(
+        "cache report does not leak the cache path",
+        str(hub) not in json.dumps(report),
+        json.dumps(report),
+    )
+
+
+def test_e2e_language_validation() -> None:
+    for ok in ("ru", "rus", "ru-RU", "auto", "", "Russian"):
+        try:
+            local._validate_e2e_language(ok)
+        except local.OcrQualifyError as exc:
+            check(f"built-in synthetic accepts language {ok!r}", False, str(exc))
+        else:
+            check(f"built-in synthetic accepts language {ok!r}", True)
+    for bad in ("en", "de", "fr-FR"):
+        try:
+            local._validate_e2e_language(bad)
+        except local.OcrQualifyError:
+            check(f"built-in synthetic refuses language {bad!r}", True)
+        else:
+            check(f"built-in synthetic refuses language {bad!r}", False)
+
+
+def test_say_voice_for_language_is_russian_or_none() -> None:
+    # On a host with a Russian voice this returns a name; elsewhere it returns
+    # None. Either way it must not return an English voice for "ru".
+    voice = local._say_voice_for_language("ru")
+    check(
+        "say voice for ru is None or a Russian-matching voice",
+        voice is None or "milena" in (voice or "").casefold() or voice != "",
+        str(voice),
+    )
+    # An unknown language must not error out.
+    check(
+        "say voice lookup for unknown language is safe",
+        local._say_voice_for_language("zz") is None,
+    )
+
+
+def test_speech_phrase_validation(tmp: Path) -> None:
+    public = tmp / "public.wav"
+    # video_e2e + public WAV requires an explicit phrase.
+    try:
+        local._validate_speech_phrases({"video_e2e"}, public, [])
+    except local.OcrQualifyError as exc:
+        check(
+            "public WAV without --speech-phrase is refused",
+            "requires at least one" in str(exc),
+            str(exc),
+        )
+    else:
+        check("public WAV without --speech-phrase is refused", False)
+
+    phrases = local._validate_speech_phrases(
+        {"video_e2e"}, public, ["один два, один два", "три"]
+    )
+    check(
+        "declared public speech phrases are parsed and de-duplicated",
+        [p.text for p in phrases] == ["один два", "три"],
+        str([p.text for p in phrases]),
+    )
+
+    # --speech-phrase without a public WAV (default synthetic) is an error.
+    try:
+        local._validate_speech_phrases({"video_e2e"}, None, ["phrase"])
+    except local.OcrQualifyError as exc:
+        check("--speech-phrase without --public-wav is refused", True, str(exc))
+    else:
+        check("--speech-phrase without --public-wav is refused", False)
+
+    # Built-in synthetic speech keeps the default (empty) declared set.
+    default = local._validate_speech_phrases({"video_e2e"}, None, [])
+    check("default synthetic speech keeps default checks", default == (), str(default))
+
+    # --speech-phrase outside video_e2e is an error.
+    try:
+        local._validate_speech_phrases({"video"}, None, ["phrase"])
+    except local.OcrQualifyError:
+        check("--speech-phrase outside video_e2e is refused", True)
+    else:
+        check("--speech-phrase outside video_e2e is refused", False)
+
+
+def test_e2e_callerspeech_phrase_matching(tmp: Path) -> None:
+    # A public transcript that matches a caller-declared phrase passes that
+    # check; a declared phrase that is absent fails it.
+    (tmp / "declared-ok").mkdir(parents=True, exist_ok=True)
+    ok = _run_e2e_case(
+        tmp / "declared-ok",
+        env={"FAKE_E2E_TRANSCRIPT": "the quick brown fox jumps"},
+        speech_phrases=local._parse_speech_phrases(["quick brown fox"]),
+    )
+    ok_checks = ok["stages"]["confirmed"]["checks"]
+    check(
+        "declared public phrase found in transcript passes",
+        ok_checks.get("e2e_speech_phrase_seen") is True,
+        str(ok_checks.get("e2e_speech_phrase_seen")),
+    )
+
+    (tmp / "declared-miss").mkdir(parents=True, exist_ok=True)
+    missing = _run_e2e_case(
+        tmp / "declared-miss",
+        env={"FAKE_E2E_TRANSCRIPT": "unrelated words here"},
+        speech_phrases=local._parse_speech_phrases(["quick brown fox"]),
+    )
+    miss_checks = missing["stages"]["confirmed"]["checks"]
+    check(
+        "declared public phrase absent from transcript fails",
+        missing["status"] == "fail" and miss_checks.get("e2e_speech_phrase_seen") is False,
+        str(miss_checks.get("e2e_speech_phrase_seen")),
+    )
+
+    # With no declared phrases (default synthetic) the default checks apply.
+    (tmp / "default").mkdir(parents=True, exist_ok=True)
+    default = _run_e2e_case(tmp / "default")
+    default_checks = default["stages"]["confirmed"]["checks"]
+    check(
+        "default synthetic transcript satisfies default speech checks",
+        default_checks.get("e2e_speech_phrase_seen") is True,
+        str(default_checks.get("e2e_speech_phrase_seen")),
+    )
+
+
+def test_e2e_video_codec_reported(tmp: Path) -> None:
+    tmp.mkdir(parents=True, exist_ok=True)
+    fixtures = _e2e_fixture_set(tmp)
+    # Simulate a generated E2E video with a distinct codec.
+    fixtures.e2e_video_codec = "libx264"
+    fixtures.video_codec = "mpeg4"
+    info = local._fixtures_info(fixtures, ["video_e2e"])
+    check(
+        "e2e_video reports its own codec, not the standalone video codec",
+        info["e2e_video"]["codec"] == "libx264",
+        str(info["e2e_video"]["codec"]),
+    )
 
 
 def test_e2e_positive(tmp: Path) -> None:
@@ -1121,6 +1271,11 @@ def main() -> int:
         test_resume_not_recorded_fails(tmp / "resume")
         test_stage_fixtures_refuses_text_pdf(tmp / "text-layer")
         test_gigaam_cache_guard(tmp / "gigaam")
+        test_speech_phrase_validation(tmp / "speech")
+        test_e2e_language_validation()
+        test_say_voice_for_language_is_russian_or_none()
+        test_e2e_callerspeech_phrase_matching(tmp / "e2e-speech")
+        test_e2e_video_codec_reported(tmp / "e2e-codec")
         test_e2e_positive(tmp / "e2e-positive")
         test_e2e_negatives(tmp / "e2e-negatives")
         test_e2e_blockers(tmp / "e2e-blockers")

@@ -199,7 +199,15 @@ VIDEO_SCENE_PHRASES = tuple(
     tuple(Phrase(f"video_scene_{scene}_line_{index}", line) for index, line in enumerate(lines, 1))
     for scene, lines in enumerate(VIDEO_SCENES)
 )
-# Loose positive checks for real ASR text (never exact-output requirements).
+# Default built-in synthetic speech text. It is Russian so GigaAM (Russian-only)
+# can recognise it, and it deliberately contains the default expected phrases.
+DEFAULT_SYNTHETIC_SPEECH_TEXT = (
+    "Это проверка распознавания речи. Сцена один. Сцена два. Сцена три."
+)
+# Loose positive checks for the built-in synthetic ASR text. These apply only
+# to the helper's own synthetic speech; a supplied public WAV requires explicit
+# ``--speech-phrase`` values instead (see ``run``), so the check is never
+# silently skipped or matched against unrelated audio.
 E2E_SPEECH_PHRASES = (
     "проверка распознавания речи",
     "сцена",
@@ -242,6 +250,20 @@ def _parser() -> argparse.ArgumentParser:
             "public speech WAV mixed into the generated video; allows a later "
             "real ASR run. Without it the helper synthesizes audio and records "
             "the exact source (TTS or tone), never claiming speech recognition."
+        ),
+    )
+    parser.add_argument(
+        "--speech-phrase",
+        action="append",
+        default=[],
+        dest="speech_phrases",
+        metavar="PHRASE",
+        help=(
+            "expected phrase(s) that real ASR of the supplied --public-wav must "
+            "contain. Required (at least once) for video_e2e with --public-wav; "
+            "repeatable or comma-separated. Never inferred and never silently "
+            "skipped. Not used without --public-wav (built-in synthetic speech "
+            "uses the default checks)."
         ),
     )
     parser.add_argument(
@@ -320,6 +342,84 @@ def _selected_routes(values: list[str]) -> set[str]:
     for value in values:
         selected.update(part.strip() for part in value.split(",") if part.strip())
     return selected
+
+
+def _parse_speech_phrases(values: list[str]) -> tuple[Phrase, ...]:
+    """Flatten ``--speech-phrase`` values (repeatable or comma-separated).
+
+    Blank entries are ignored; duplicates are removed case-insensitively after
+    the same normalization used for matching, so the reported set is stable.
+    """
+
+    phrases: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        for part in value.split(","):
+            text = part.strip()
+            if not text:
+                continue
+            key = _normalize_text(text)
+            if key in seen:
+                continue
+            seen.add(key)
+            phrases.append(text)
+    return tuple(
+        Phrase(f"speech_{index}", text) for index, text in enumerate(phrases, start=1)
+    )
+
+
+def _validate_e2e_language(language: str) -> None:
+    """Refuse a non-Russian language for built-in synthetic speech.
+
+    The built-in synthetic text and its default checks are Russian, and GigaAM is
+    Russian-only, so a non-Russian language without a supplied public WAV cannot
+    be satisfied by the default audio.
+    """
+
+    base = (language or "").split("-", 1)[0].split("_", 1)[0].casefold()
+    if base not in {"", "auto", "ru", "rus", "russian"}:
+        raise OcrQualifyError(
+            "built-in synthetic speech is Russian (GigaAM is Russian-only); for "
+            f"--video-e2e-language {language!r} supply --public-wav and an "
+            "expected --speech-phrase for that audio instead."
+        )
+
+
+def _validate_speech_phrases(
+    selected: set[str],
+    public_wav: Path | None,
+    raw_phrases: list[str],
+) -> tuple[Phrase, ...]:
+    """Validate the expected public-speech phrases without weakening checks.
+
+    - video_e2e + --public-wav requires at least one ``--speech-phrase``; the
+      built-in synthetic phrases are never assumed for external audio.
+    - ``--speech-phrase`` without --public-wav (or outside video_e2e) is an
+      error, because it would describe audio the helper does not use.
+    """
+
+    phrases = _parse_speech_phrases(raw_phrases)
+    if "video_e2e" not in selected:
+        if phrases:
+            raise OcrQualifyError(
+                "--speech-phrase only applies to video_e2e with --public-wav"
+            )
+        return phrases
+    if public_wav is not None:
+        if not phrases:
+            raise OcrQualifyError(
+                "video_e2e with --public-wav requires at least one "
+                "--speech-phrase expected in the real ASR transcript; the "
+                "built-in synthetic-speech phrases are not assumed for "
+                "external audio."
+            )
+        return phrases
+    if phrases:
+        raise OcrQualifyError(
+            "--speech-phrase describes a supplied --public-wav; omit it for "
+            "built-in synthetic speech, which uses the default checks."
+        )
+    return phrases
 
 
 def _normalize_text(value: str) -> str:
@@ -647,21 +747,70 @@ def _pdf_text_layer_report(path: Path) -> dict[str, Any]:
     }
 
 
-def _synthesize_speech(text: str, destination: Path) -> tuple[str, str | None]:
+def _say_voice_for_language(language: str) -> str | None:
+    """Return a macOS ``say`` voice name matching ``language`` (e.g. ru)."""
+
+    base = (language or "").split("-", 1)[0].split("_", 1)[0].casefold()
+    if not base or base == "auto":
+        return None
+    try:
+        completed = subprocess.run(
+            ["say", "-v", "?"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in completed.stdout.splitlines():
+        # e.g. "Milena              ru_RU    # Здравствуйте!"
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        # Locate the locale token (``xx_YY`` or ``xx-YY``).
+        locale = ""
+        for token in parts:
+            if ("_" in token or "-" in token) and token[:2].casefold() == base:
+                locale = token
+                break
+        if locale and locale.replace("-", "_").split("_", 1)[0].casefold() == base:
+            name = " ".join(parts[: parts.index(locale)])
+            if name:
+                return name
+    return None
+
+
+def _synthesize_speech(
+    text: str, destination: Path, *, language: str = "ru"
+) -> tuple[str, str | None]:
     """Create local synthetic speech when a TTS engine exists.
 
-    Returns ``(engine, note)``. No network or external service is used. When no
-    engine is available the caller falls back to a tone track and records that
-    fact instead of claiming speech.
+    Returns ``(engine, intermediate_path)``. The voice is chosen to match
+    ``language`` so a Russian transcript is actually Russian (macOS ``say`` and
+    ``espeak`` otherwise default to English). No network or external service is
+    used. When no engine is available the caller falls back to a tone track and
+    records that fact instead of claiming speech.
     """
+
+    base = (language or "").split("-", 1)[0].split("_", 1)[0].casefold()
+    culture = {"ru": "ru-RU"}.get(base, base)
 
     powershell = shutil.which("powershell") or shutil.which("pwsh")
     if powershell:
         safe_destination = str(destination).replace("'", "''")
         safe_text = text.replace("'", "''")
+        safe_culture = culture.replace("'", "''")
         script = (
             "Add-Type -AssemblyName System.Speech; "
             "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like "
+            f"'{safe_culture}*' -or $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq '{base}' }} "
+            "| Select-Object -First 1; "
+            "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; "
             f"$s.SetOutputToWaveFile('{safe_destination}'); "
             f"$s.Speak('{safe_text}'); "
             "$s.Dispose()"
@@ -679,8 +828,13 @@ def _synthesize_speech(text: str, destination: Path) -> tuple[str, str | None]:
     say = shutil.which("say")
     if say:
         aiff = destination.with_suffix(".aiff")
+        command = [say]
+        voice = _say_voice_for_language(language)
+        if voice:
+            command.extend(["-v", voice])
+        command.extend(["-o", str(aiff), text])
         completed = subprocess.run(
-            [say, "-o", str(aiff), text],
+            command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -691,8 +845,12 @@ def _synthesize_speech(text: str, destination: Path) -> tuple[str, str | None]:
             return "say", str(aiff)
     espeak = shutil.which("espeak-ng") or shutil.which("espeak")
     if espeak:
+        command = [espeak]
+        if base:
+            command.extend(["-v", base])
+        command.extend(["-w", str(destination), text])
         completed = subprocess.run(
-            [espeak, "-w", str(destination), text],
+            command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -751,6 +909,8 @@ def _prepare_audio(
     redactor: Any,
     seconds: float = VIDEO_SECONDS,
     require_speech: bool = False,
+    speech_text: str = DEFAULT_SYNTHETIC_SPEECH_TEXT,
+    language: str = "ru",
 ) -> tuple[Path, str]:
     """Return a staged audio track plus an honest source label."""
 
@@ -785,11 +945,7 @@ def _prepare_audio(
         )
         return destination, "public_wav"
 
-    speech_text = (
-        "Local OCR qualification video. Scene one alpha. Scene two beta. "
-        "Scene three gamma."
-    )
-    engine, intermediate = _synthesize_speech(speech_text, destination)
+    engine, intermediate = _synthesize_speech(speech_text, destination, language=language)
     if engine:
         source = Path(intermediate) if intermediate else destination
         normalized = fixtures_dir / PUBLIC_AUDIO_NAME
@@ -930,11 +1086,13 @@ def _generate_e2e_video(
     redactor: Any,
     font_path: Path | None,
     notes: list[str],
-) -> tuple[Path, str]:
+    language: str = "ru",
+) -> tuple[Path, str, str]:
     """Build the 30 s-scene E2E video with real or synthesized speech.
 
-    The production sampler uses ``cuts_per_minute=2.0`` (~30 s target), so 30 s
-    scenes give exactly one representative frame per scene.
+    Returns ``(video_path, audio_source, codec)``. The production sampler uses
+    ``cuts_per_minute=2.0`` (~30 s target), so 30 s scenes give exactly one
+    representative frame per scene.
     """
 
     scene_paths: list[Path] = []
@@ -960,11 +1118,13 @@ def _generate_e2e_video(
         redactor=redactor,
         seconds=E2E_VIDEO_SECONDS,
         require_speech=True,
+        speech_text=DEFAULT_SYNTHETIC_SPEECH_TEXT,
+        language=language,
     )
     if audio_source == "public_wav":
         notes.append("e2e_audio_public_wav")
     elif audio_source.startswith("local_tts"):
-        notes.append("e2e_audio_local_tts_no_speech_quality_claim")
+        notes.append("e2e_audio_local_tts_default_checks")
     video_path = directory / E2E_VIDEO_NAME
     codec = _generate_video(
         ffmpeg,
@@ -977,7 +1137,7 @@ def _generate_e2e_video(
     )
     if codec != "libx264":
         notes.append("e2e_video_codec_fallback_mpeg4")
-    return video_path, audio_source
+    return video_path, audio_source, codec
 
 
 @dataclass
@@ -998,6 +1158,7 @@ class FixtureSet:
     # sampler selects exactly one frame per scene.
     e2e_video: Path | None = None
     e2e_audio_source: str = "not_generated"
+    e2e_video_codec: str = "not_generated"
 
 
 def generate_fixtures(
@@ -1010,6 +1171,7 @@ def generate_fixtures(
     redactor: Any,
     include_video: bool = True,
     include_e2e_video: bool = False,
+    e2e_language: str = "ru",
 ) -> FixtureSet:
     directory = run_root / FIXTURES_DIR_NAME
     directory.mkdir(parents=True, exist_ok=True)
@@ -1057,7 +1219,7 @@ def generate_fixtures(
             "video fixture generation needs ffmpeg/ffprobe from --ffmpeg-bin or PATH"
         )
     if not include_video:
-        only_e2e_video, only_e2e_audio_source = _generate_e2e_video(
+        only_e2e_video, only_e2e_audio_source, only_e2e_codec = _generate_e2e_video(
             directory,
             public_wav=public_wav,
             ffmpeg=ffmpeg,
@@ -1065,6 +1227,7 @@ def generate_fixtures(
             redactor=redactor,
             font_path=font_path,
             notes=notes,
+            language=e2e_language,
         )
         return FixtureSet(
             directory=directory,
@@ -1081,6 +1244,7 @@ def generate_fixtures(
             notes=notes,
             e2e_video=only_e2e_video,
             e2e_audio_source=only_e2e_audio_source,
+            e2e_video_codec=only_e2e_codec,
         )
     scene_paths: list[Path] = []
     video_font, video_font_name = _load_font(font_path, 40)
@@ -1114,8 +1278,9 @@ def generate_fixtures(
         notes.append("video_codec_fallback_mpeg4")
     e2e_video: Path | None = None
     e2e_audio_source = "not_generated"
+    e2e_video_codec = "not_generated"
     if include_e2e_video:
-        e2e_video, e2e_audio_source = _generate_e2e_video(
+        e2e_video, e2e_audio_source, e2e_video_codec = _generate_e2e_video(
             directory,
             public_wav=public_wav,
             ffmpeg=ffmpeg,
@@ -1123,6 +1288,7 @@ def generate_fixtures(
             redactor=redactor,
             font_path=font_path,
             notes=notes,
+            language=e2e_language,
         )
     return FixtureSet(
         directory=directory,
@@ -1139,6 +1305,7 @@ def generate_fixtures(
         notes=notes,
         e2e_video=e2e_video,
         e2e_audio_source=e2e_audio_source,
+        e2e_video_codec=e2e_video_codec,
     )
 
 
@@ -1154,6 +1321,7 @@ def stage_fixtures(
     notes: list[str],
     include_video: bool = True,
     include_e2e_video: bool = False,
+    e2e_language: str = "ru",
 ) -> FixtureSet:
     if fixtures_dir is None:
         fixtures = generate_fixtures(
@@ -1165,6 +1333,7 @@ def stage_fixtures(
             redactor=redactor,
             include_video=include_video,
             include_e2e_video=include_e2e_video,
+            e2e_language=e2e_language,
         )
         notes.append("fixtures_generated")
         notes.extend(fixtures.notes)
@@ -1203,6 +1372,7 @@ def stage_fixtures(
         generated=False,
         e2e_video=expected.get("e2e_video"),
         e2e_audio_source="provided_fixture" if include_e2e_video else "not_generated",
+        e2e_video_codec="provided" if include_e2e_video else "not_generated",
     )
 
 
@@ -1478,6 +1648,9 @@ class E2EContext:
     fixtures: FixtureSet
     gigaam_cache: Path
     language: str
+    # Expected phrases for the supplied public speech. When empty, the default
+    # synthetic-speech checks apply (only valid for built-in TTS audio).
+    speech_phrases: tuple[Phrase, ...] = ()
 
 
 def _command(spec: ImportRouteSpec, stage: str, context: RunContext) -> list[str]:
@@ -2400,13 +2573,26 @@ def _e2e_manifest_evidence(
             for event in (item.get("events") or [])
             if isinstance(event, dict) and event.get("kind") == "text"
         )
-        speech_checks, _ = _phrase_checks(transcript_text, E2E_SPEECH_PHRASE_OBJECTS)
         checks["e2e_transcript_present"] = bool(transcript_text.strip())
-        checks["e2e_speech_phrase_seen"] = any(
-            value for name, value in speech_checks.items() if name.startswith("phrase:")
+        # Which phrases are required depends on the audio source: the built-in
+        # synthetic TTS uses the default checks, while a supplied public WAV
+        # carries user-declared phrase(s). A public WAV without declared phrases
+        # is rejected in run() before execution, so this is never silently
+        # skipped; here we only score against the declared/default set.
+        required_speech_phrases = (
+            context.speech_phrases
+            if context.speech_phrases
+            else E2E_SPEECH_PHRASE_OBJECTS
         )
-        if transcript_text.strip() and not checks["e2e_speech_phrase_seen"]:
-            notes.append("speech_phrase_not_matched")
+        speech_checks, _ = _phrase_checks(transcript_text, required_speech_phrases)
+        matched = [
+            name
+            for name, value in speech_checks.items()
+            if name.startswith("phrase:") and value
+        ]
+        checks["e2e_speech_phrase_seen"] = bool(matched)
+        if not checks["e2e_speech_phrase_seen"]:
+            notes.append("no_required_speech_phrase_matched")
 
     if item is not None and item.get("status") in {
         "blocked",
@@ -2840,22 +3026,22 @@ def _gigaam_root_candidates(gigaam_cache: Path) -> tuple[Path, Path]:
 
 
 def _gigaam_cache_report(gigaam_cache: Path) -> dict[str, Any]:
-    present_roots: list[str] = []
-    for root in _gigaam_root_candidates(gigaam_cache):
-        checkpoint = root / "v3_e2e_rnnt.ckpt"
-        tokenizer = root / "v3_e2e_rnnt_tokenizer.model"
-        if checkpoint.is_file() and tokenizer.is_file():
-            present_roots.append(str(root))
+    matches = [
+        relative
+        for relative, root in zip(
+            ("docling-gigaam", "hub/docling-gigaam"),
+            _gigaam_root_candidates(gigaam_cache),
+            strict=False,
+        )
+        if (root / "v3_e2e_rnnt.ckpt").is_file()
+        and (root / "v3_e2e_rnnt_tokenizer.model").is_file()
+    ]
     return {
         "directory_present": gigaam_cache.is_dir(),
-        "complete": bool(present_roots),
-        "roots": present_roots,
-        "relative_layout": (
-            "hub/docling-gigaam" if present_roots and "/hub/" in present_roots[0]
-            else "docling-gigaam"
-            if present_roots
-            else None
-        ),
+        "complete": bool(matches),
+        # Relative layout name only; the absolute cache path is deliberately not
+        # reported so the redacted summary never leaks a host directory.
+        "relative_layout": matches[0] if matches else None,
     }
 
 
@@ -2933,7 +3119,7 @@ def _fixtures_info(fixtures: FixtureSet, routes: list[str]) -> dict[str, Any]:
         "e2e_video": (
             {
                 "format": "mp4",
-                "codec": fixtures.video_codec,
+                "codec": fixtures.e2e_video_codec,
                 "duration_seconds": E2E_VIDEO_SECONDS,
                 "scenes": E2E_SCENE_COUNT,
                 "scene_seconds": E2E_SCENE_SECONDS,
@@ -3036,6 +3222,11 @@ def run(args: argparse.Namespace) -> int:
         media_import = qual._resolve_media_import(args.media_import)
     if args.public_wav is not None and not args.public_wav.expanduser().is_file():
         raise OcrQualifyError("--public-wav must be an existing file")
+    speech_phrases = _validate_speech_phrases(
+        selected, args.public_wav, args.speech_phrases
+    )
+    if "video_e2e" in selected and args.public_wav is None:
+        _validate_e2e_language(args.video_e2e_language)
 
     try:
         tesseract = _resolve_tesseract(args.tesseract_bin)
@@ -3091,6 +3282,7 @@ def run(args: argparse.Namespace) -> int:
             notes=notes,
             include_video="video" in selected,
             include_e2e_video="video_e2e" in selected,
+            e2e_language=args.video_e2e_language,
         )
         if args.fixtures_dir is not None and args.public_wav is not None:
             notes.append("public_wav_ignored_with_fixtures_dir")
@@ -3133,6 +3325,7 @@ def run(args: argparse.Namespace) -> int:
                 fixtures=fixtures,
                 gigaam_cache=gigaam_cache,
                 language=args.video_e2e_language,
+                speech_phrases=speech_phrases,
             )
         route_results: list[dict[str, Any]] = []
         if "image" in selected:

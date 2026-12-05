@@ -73,8 +73,10 @@ It then requires, from the manifest and the generated Markdown:
 - each picture event's manifest `ocr` text contains the static EN+RU banner
   **and** the phrase pair of the scene its timestamp falls into, in scene order;
 - the same phrases appear in the imported Markdown (per frame);
-- a nonempty transcript with at least one loose speech phrase (positive check,
-  never a claim of exact ASR wording); and
+- a nonempty transcript containing at least one **expected speech phrase** —
+  the phrases you declare with `--speech-phrase` for a supplied WAV, or the
+  built-in Russian defaults for the helper's own synthetic speech (positive
+  check, never a claim of exact ASR wording); and
 - `validate` clean/warning and a resumed run recorded as `resumed` with an
   unchanged output hash.
 
@@ -87,10 +89,25 @@ arbitrary subset. When it does not, the route fails
 `e2e_sampler_one_frame_per_scene` with a `sampled_frame_count_*` note rather than
 silently passing on a subset.
 
-Audio is the supplied `--public-wav` (so a later real-ASR run is possible) or
-locally synthesized speech (Windows `System.Speech`, macOS `say`, or `espeak`).
-If no TTS engine exists the helper records `synthetic_tone` and never claims
-speech recognition.
+### Speech source and expected phrases
+
+The speech check is never silently weakened:
+
+- **Supplied `--public-wav`** (any public speech, including FLEURS): you must
+  pass at least one `--speech-phrase` — a phrase genuinely present in that
+  audio's transcript. The route refuses to run (before creating the run dir)
+  without it, because the built-in synthetic phrases are not assumed for
+  external audio.
+- **Built-in synthetic speech** (no `--public-wav`): the helper synthesizes
+  Russian speech with the default expected phrases and chooses a matching TTS
+  voice (Windows `System.Speech` culture, macOS `say` voice, or `espeak`
+  language). A non-Russian `--video-e2e-language` without a public WAV is
+  refused, since GigaAM is Russian-only. If no TTS engine exists the helper
+  records `synthetic_tone` and does not claim speech recognition.
+
+`--speech-phrase` is repeatable or comma-separated; matching uses the same
+normalized phrase check as the visual text (case-fold, `ё`→`е`, punctuation and
+whitespace).
 
 ## Invocation
 
@@ -103,7 +120,8 @@ python scripts/qualify_local_ocr_windows.py \
   --ffmpeg-bin /path/to/ffmpeg/bin \
   --only image,scanned_pdf,video
 
-# End-to-end video acceptance (real ASR + production import):
+# End-to-end video acceptance with a supplied public WAV (real ASR):
+# --speech-phrase is required and must occur in that audio's transcript.
 python scripts/qualify_local_ocr_windows.py \
   --run-root ./ocr-e2e \
   --only video_e2e \
@@ -111,7 +129,17 @@ python scripts/qualify_local_ocr_windows.py \
   --tesseract-bin /path/to/tesseract/bin \
   --ffmpeg-bin /path/to/ffmpeg/bin \
   --gigaam-cache ~/.cache/huggingface \
-  --public-wav ./public-speech.wav
+  --public-wav ./public-speech.wav \
+  --speech-phrase "expected words from the clip"
+
+# End-to-end video acceptance with built-in synthetic Russian speech (local TTS):
+python scripts/qualify_local_ocr_windows.py \
+  --run-root ./ocr-e2e-synthetic \
+  --only video_e2e \
+  --media-import .venv/bin/media-import \
+  --tesseract-bin /path/to/tesseract/bin \
+  --ffmpeg-bin /path/to/ffmpeg/bin \
+  --gigaam-cache ~/.cache/huggingface
 ```
 
 Nothing is installed. Tesseract (`rus`+`eng` traineddata present) and
@@ -150,7 +178,11 @@ checks reject a wrong-scene order, a missing static banner, a sampled subset,
 missing scene text in Markdown, a missing transcript, a non-GigaAM route, a
 non-`text` frame mode, a non-tesseract engine, an external endpoint, and a
 non-resumed repeat — and that missing/incomplete GigaAM caches are refused
-before any import.
+before any import. It also proves the speech-phrase rules: a supplied public WAV
+without `--speech-phrase` is refused, declared phrases are de-duplicated and
+matched (present passes, absent fails), built-in synthetic speech keeps the
+default checks, a non-Russian language without a public WAV is refused, and the
+cache report and summary never expose the absolute GigaAM cache path.
 
 ## Evidence checks and reusable seams
 
@@ -169,7 +201,12 @@ runner stay in one place. Only OCR-specific evidence lives here:
   ordered phrases, and resumed-hash checks;
 - `_e2e_manifest_evidence` / `_gigaam_cache_report` / `_require_gigaam_cache` —
   production-import picture events, one-frame-per-scene, per-scene OCR text and
-  Markdown, and fail-closed GigaAM cache validation.
+  Markdown, and fail-closed GigaAM cache validation (the report exposes only a
+  relative layout, never the absolute cache path);
+- `_validate_speech_phrases` / `_validate_e2e_language` / `_synthesize_speech`
+  (with `_say_voice_for_language`) — require caller-declared public-speech
+  phrases, keep the built-in Russian default checks, refuse a non-Russian
+  built-in language, and pick a matching TTS voice.
 
 The self-test's known-good bilingual text is a literal, not text recomputed the
 way the code draws it, so a check that silently stops matching fails the test.
