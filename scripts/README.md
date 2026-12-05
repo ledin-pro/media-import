@@ -265,6 +265,38 @@ policy changes:
 python scripts/test_qualify_windows.py
 ```
 
+`scripts/qualify_legacy_office_windows.py` qualifies legacy Office (DOC, XLS,
+PPT). Legacy import has one external prerequisite — a working `soffice` — so the
+helper builds small synthetic `.docx`/`.xlsx`/`.pptx` sources, converts them to
+genuine binary `.doc`/`.xls`/`.ppt` fixtures with the LibreOffice already on the
+machine, and only then runs the five stages. Every conversion uses a throwaway
+profile (`-env:UserInstallation=…`) with `--headless`, so the default LibreOffice
+profile and file associations are left untouched; the summary records whether
+the default profile was created. It never installs anything.
+
+Before a route runs, each fixture is checked with a standard-library Compound
+File Binary scanner: it must be a real container, must contain the expected
+module stream (`WordDocument`, `Workbook`, `PowerPoint Document`) and must not
+contain a macro or embedded-object storage. The stages then verify
+fixture-specific text, headings, a bullet list, a table, Russian text, clean
+validation and an unchanged resume in the manifest and Markdown.
+
+To qualify another host without generating fixtures there, emit them once and
+copy the directory:
+
+```bash
+# On a machine with LibreOffice (genuine binaries, macro-free, reproducible):
+python scripts/qualify_legacy_office_windows.py --emit-fixtures ./legacy-fixtures
+# Then anywhere the fixtures are present:
+python scripts/qualify_legacy_office_windows.py \
+  --media-import media-import --fixtures-dir ./legacy-fixtures --run-root ./run
+```
+
+`--emit-fixtures` writes `fixtures.json` (sizes, SHA-256, module stream,
+macro-free flag, LibreOffice version). Binaries are not committed; copy the
+directory as-is. Fixture generation is the only step that needs `python-docx`,
+`python-pptx` and `openpyxl`.
+
 Both suites need a POSIX host because their fake `media-import` is an executable
 script. CI runs them on Linux and macOS (`.github/workflows/test.yml`,
 `harness` job) and separately checks that both tools import and print help under
