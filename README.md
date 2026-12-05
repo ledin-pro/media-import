@@ -44,6 +44,17 @@ For agent installation from a checkout, copy `SKILL.md` and the complete
 `references/` directory into your agent's `media-import` skill directory. The
 Python wheel installs the CLI, not the skill or its references.
 
+To install the skill with all of its references in one step, use the CLI:
+
+```bash
+media-import install-skill --dest ~/.agents/skills/media-import
+```
+
+It copies `SKILL.md` and every file under `references/`, verifies that each
+relative link resolves inside the installed directory, and refuses to overwrite
+locally edited files unless you add `--force`. The wheel ships the same bundle,
+so this installs the version that matches the CLI.
+
 ## Install for development
 
 ```bash
