@@ -18,6 +18,19 @@ from .platform_support import ebook_ocr_windows_support
 # exactly the `WinError 126 loading c10.dll` failure.
 MSVC_RUNTIME_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll")
 
+
+def is_windows() -> bool:
+    """Single seam for Windows detection; tests patch this, not `os.name`.
+
+    Patching `os.name` globally also changes how `pathlib` builds paths: on
+    Python 3.11 the flavour's support flag is fixed at import time, so a later
+    `os.name = "nt"` makes `Path(...)` try to build a `WindowsPath` and raise
+    `NotImplementedError`. Callers therefore go through this helper.
+    """
+
+    return os.name == "nt"
+
+
 def _missing_windows_runtime() -> list[str]:
     """Return the names of missing MSVC runtime DLLs, or an empty list.
 
@@ -25,7 +38,7 @@ def _missing_windows_runtime() -> list[str]:
     DLLs and never changes the host.
     """
 
-    if os.name != "nt":
+    if not is_windows():
         return []
     system_root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or r"C:\Windows"
     search = [os.path.join(system_root, "System32")] + [
@@ -76,7 +89,7 @@ def run_preflight(config: Config, items: list[SourceItem], *, for_import: bool) 
                 "docling",
             )
         )
-    if os.name == "nt" and has_media:
+    if is_windows() and has_media:
         missing_runtime = _missing_windows_runtime()
         if missing_runtime:
             diagnostics.append(

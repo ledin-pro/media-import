@@ -118,7 +118,7 @@ def test_windows_missing_msvc_runtime_is_a_warning_not_an_error(
 ) -> None:
     import pro.ledin.media_import.environment as environment
 
-    monkeypatch.setattr(environment.os, "name", "nt")
+    monkeypatch.setattr(environment, "is_windows", lambda: True)
     monkeypatch.setattr(environment, "_missing_windows_runtime", lambda: ["vcruntime140.dll"])
     monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
     monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
@@ -140,7 +140,7 @@ def test_windows_missing_msvc_runtime_is_a_warning_not_an_error(
 def test_msvc_runtime_probe_is_empty_off_windows(monkeypatch) -> None:
     import pro.ledin.media_import.environment as environment
 
-    monkeypatch.setattr(environment.os, "name", "posix")
+    monkeypatch.setattr(environment, "is_windows", lambda: False)
     assert environment._missing_windows_runtime() == []
 
 
@@ -151,7 +151,7 @@ def test_msvc_runtime_probe_finds_dlls_in_system32(tmp_path: Path, monkeypatch) 
     system32.mkdir(parents=True)
     for name in environment.MSVC_RUNTIME_DLLS:
         (system32 / name).write_bytes(b"dll")
-    monkeypatch.setattr(environment.os, "name", "nt")
+    monkeypatch.setattr(environment, "is_windows", lambda: True)
     monkeypatch.setenv("SYSTEMROOT", str(tmp_path / "Windows"))
     monkeypatch.setenv("PATH", "")
 
@@ -164,7 +164,7 @@ def test_msvc_runtime_probe_reports_partial_install(tmp_path: Path, monkeypatch)
     system32 = tmp_path / "Windows/System32"
     system32.mkdir(parents=True)
     (system32 / "vcruntime140.dll").write_bytes(b"dll")
-    monkeypatch.setattr(environment.os, "name", "nt")
+    monkeypatch.setattr(environment, "is_windows", lambda: True)
     monkeypatch.setenv("SYSTEMROOT", str(tmp_path / "Windows"))
     monkeypatch.setenv("PATH", "")
 

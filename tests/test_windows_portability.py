@@ -1,9 +1,11 @@
 """Windows portability regressions.
 
 These tests are platform-independent: Windows-only behaviour is exercised by
-monkeypatching `os.name`, `platform.system`, `shutil.which`, and the stream
-encoding, so the suite passes on macOS and Linux while still proving the
-Windows code paths.
+patching each module's narrow ``is_windows`` seam (plus ``platform.system``,
+``shutil.which``, and the stream encoding), so the suite passes on macOS and
+Linux while still proving the Windows code paths.  The global ``os.name`` is
+never mutated: on Python 3.11 that makes ``pathlib`` try to build a
+``WindowsPath`` and raise ``NotImplementedError``.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from urllib.parse import urlparse
 
 import pytest
 
+from pro.ledin.media_import import sources, subprocesses
 from pro.ledin.media_import.archives import _safe_member
 from pro.ledin.media_import.paths import (
     WINDOWS_RESERVED_NAMES,
@@ -68,10 +71,10 @@ def test_file_uri_with_drive_letter_resolves_to_windows_path() -> None:
 def test_file_uri_with_remote_host_is_unc_only_on_windows(monkeypatch) -> None:
     value = "file://fileserver/share/lesson.mp4"
     parsed = urlparse(value)
-    monkeypatch.setattr(os, "name", "posix")
+    monkeypatch.setattr(sources, "is_windows", lambda: False)
     with pytest.raises(SourceError, match="only supported on Windows"):
         file_uri_to_path(parsed, value)
-    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(sources, "is_windows", lambda: True)
     path = file_uri_to_path(parsed, value)
     assert str(path).replace("\\", "/") == "//fileserver/share/lesson.mp4"
 
@@ -169,14 +172,14 @@ def test_atomic_write_propagates_permanent_permission_error(
 
 
 def test_hidden_window_kwargs_are_empty_off_windows(monkeypatch) -> None:
-    monkeypatch.setattr(os, "name", "posix")
+    monkeypatch.setattr(subprocesses, "is_windows", lambda: False)
     assert hidden_window_kwargs() == {}
 
 
 def test_hidden_window_kwargs_use_create_no_window_on_windows(monkeypatch) -> None:
     import subprocess
 
-    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(subprocesses, "is_windows", lambda: True)
     monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
     assert hidden_window_kwargs() == {"creationflags": 0x08000000}
 
@@ -261,7 +264,7 @@ def test_run_quiet_adds_creationflags_on_windows(monkeypatch) -> None:
 
     from pro.ledin.media_import import subprocesses
 
-    monkeypatch.setattr(subprocesses.os, "name", "nt")
+    monkeypatch.setattr(subprocesses, "is_windows", lambda: True)
     monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
     captured: dict[str, object] = {}
 
