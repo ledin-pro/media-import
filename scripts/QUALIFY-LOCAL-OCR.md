@@ -86,3 +86,22 @@ check would accept: English-only text, empty OCR text, scene text from the wrong
 timestamp, a missing static banner, a missing audio stream, a short video, a
 Docling fallback route, an external OCR endpoint, a text-bearing PDF, and a
 non-resumed repeat.
+
+## Evidence checks and reusable seams
+
+The helper imports the sibling `qualify_windows.py` harness the same way
+`qualify_office_windows.py` does, so process execution, JSON parsing,
+redaction, stage-result shape, blocker classification and the five-stage route
+runner stay in one place. Only OCR-specific evidence lives here:
+
+- `_normalize_text` / `_phrase_checks` — normalized exact phrase match and
+  recorded order;
+- `_write_image_only_pdf` and `_pdf_text_layer_report` — image-only PDF writing
+  plus a real local text-extraction proof of an absent text layer;
+- `_video_frame_evidence` — static-banner and per-scene checks against each
+  frame's timestamp, midpoint and Docling sampler frames;
+- `_manifest_evidence` — OCR route, tesseract `rus+eng`, no external endpoint,
+  ordered phrases, and resumed-hash checks.
+
+The self-test's known-good bilingual text is a literal, not text recomputed the
+way the code draws it, so a check that silently stops matching fails the test.
