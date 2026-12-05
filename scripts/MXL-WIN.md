@@ -96,6 +96,17 @@ process PATH. The registered LibreOffice installation list did not change, and
 the harness did not create a default LibreOffice profile. Reproduce with the
 [legacy Office helper](qualify_legacy_office_windows.py).
 
+## Local OCR qualification on `media-import` 0.4.0
+
+The final native Windows 11 x64 run passed inspect, dry run, import, validation,
+and resume for a bilingual image, an image-only PDF with no text layer, and a
+video imported with `--frame-mode text`. The test used local Tesseract 5.5.5
+(`rus+eng`), PyMuPDF 2.2 for PDF preflight, and cached GigaAM v3 RNNT CPU for
+speech. Each of the three expected video scenes had the matching Russian and
+English frame text in the manifest and Markdown. Resume reused unchanged
+output. No remote OCR service was used. This confirms these fixture routes,
+not OCR accuracy on arbitrary content. See the [OCR runbook](QUALIFY-LOCAL-OCR.md).
+
 ## Built-in CPU model screen
 
 One warmed, offline full import per candidate on the same 164.7 s concatenation
