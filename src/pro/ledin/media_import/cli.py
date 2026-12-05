@@ -985,7 +985,13 @@ def _rollback_asset_writes(
 
 
 def _auto_route_matches(previous: dict[str, Any], config: Config) -> bool:
-    """Legacy auto records without a resolved route are never resumable."""
+    """Legacy auto records without a resolved route are never resumable.
+
+    The resolved device is part of the route: a profile can move the same
+    provider/model between CPU and a GPU, and that changes the output. A record
+    from before the device was stored is treated as a mismatch, so an existing
+    auto item is re-imported instead of reused on an unverified device.
+    """
 
     if not config._route_auto_detected:
         return True
@@ -993,6 +999,7 @@ def _auto_route_matches(previous: dict[str, Any], config: Config) -> bool:
         "resolved_transcription_provider": config.transcription_provider,
         "resolved_transcription_language": config.transcription_language,
         "resolved_transcription_model": config.transcription_model,
+        "resolved_docling_device": config.docling_device,
     }
     return all(key in previous and previous[key] == value for key, value in expected.items())
 

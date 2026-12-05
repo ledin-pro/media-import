@@ -12,6 +12,8 @@ import json
 import os
 import shutil
 import subprocess
+import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -47,6 +49,54 @@ def installed_wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
         capture_output=True,
     )
     return python
+
+
+def test_sdist_rebuilds_a_wheel_with_the_whole_skill(tmp_path: Path) -> None:
+    """An sdist must carry the bundle, so a wheel built from it still has it.
+
+    Building a wheel straight from the checkout would hide a missing sdist
+    entry (the wheel's `force-include` reads `SKILL.md` and `references/` from
+    the tree root). This builds the sdist, checks its members, then builds a
+    wheel from the unpacked sdist and checks the skill files in that wheel.
+    """
+
+    references = sorted((ROOT / "references").glob("*.md"))
+    sdist_dir = tmp_path / "sdist"
+    subprocess.run(
+        [str(UV), "build", "--out-dir", str(sdist_dir), "--sdist"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    sdist = next(sdist_dir.glob("*.tar.gz"))
+
+    unpacked = tmp_path / "unpacked"
+    unpacked.mkdir()
+    with tarfile.open(sdist) as archive:
+        names = archive.getnames()
+        archive.extractall(unpacked, filter="data")
+
+    prefix = names[0].split("/", 1)[0]
+    members = {name.removeprefix(prefix + "/") for name in names}
+    assert "SKILL.md" in members
+    for path in references:
+        assert f"references/{path.name}" in members
+
+    source_root = unpacked / prefix
+    rebuilt_dir = tmp_path / "rebuilt"
+    subprocess.run(
+        [str(UV), "build", "--out-dir", str(rebuilt_dir), "--wheel"],
+        cwd=source_root,
+        check=True,
+        capture_output=True,
+    )
+    rebuilt = next(rebuilt_dir.glob("*.whl"))
+    with zipfile.ZipFile(rebuilt) as wheel:
+        wheel_names = wheel.namelist()
+    skill_files = [name for name in wheel_names if "/skill/" in name and not name.endswith("/")]
+    assert len(skill_files) == len(references) + 1
+    assert any(name.endswith("/skill/SKILL.md") for name in skill_files)
+    assert any(name.endswith("/skill/references/windows.md") for name in skill_files)
 
 
 def run(python: Path, args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:

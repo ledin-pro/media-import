@@ -143,10 +143,13 @@ jobs:
   harness-windows:
     name: Verify harness imports on native Windows
     # The self-tests need a POSIX fake executable, so on Windows we only prove
-    # the tools import under native Python and expose their CLI. The committed
-    # public results prove the tools ran end to end on the reference host; a
-    # full re-run needs that host's hardware, models, and FFmpeg (see
-    # scripts/MXL-WIN.md) and is a manual, separately reproduced measurement.
+    # the tools run under native Python and expose their CLI. Running each script
+    # directly (`--help`) imports it the normal way, so this catches a real
+    # import/parse failure without the fragile `exec_module` dance that breaks on
+    # dataclasses in some Python builds. The committed public results prove the
+    # tools ran end to end on the reference host; a full re-run needs that host's
+    # hardware, models, and FFmpeg (see scripts/MXL-WIN.md) and is a manual,
+    # separately reproduced measurement.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -155,10 +158,10 @@ jobs:
           enable-cache: true
       - name: Create environment
         run: uv venv --python 3.12
-      - name: Import the harness tools and show help
+      - name: Compile and print help for every harness tool
         run: |
-          uv run --python .venv --no-project python -c "import importlib.util as u; s=u.spec_from_file_location('b','scripts/benchmark_asr.py'); m=u.module_from_spec(s); s.loader.exec_module(m); print('benchmark import ok')"
-          uv run --python .venv --no-project python -c "import importlib.util as u; s=u.spec_from_file_location('q','scripts/qualify_windows.py'); m=u.module_from_spec(s); s.loader.exec_module(m); print('qualify import ok')"
+          uv run --python .venv --no-project python -m py_compile scripts/benchmark_asr.py scripts/qualify_windows.py scripts/prepare_fleurs_ru.py scripts/compare_windows_engines.py
           uv run --python .venv --no-project python scripts/benchmark_asr.py --help > $null
           uv run --python .venv --no-project python scripts/qualify_windows.py --help > $null
-
+          uv run --python .venv --no-project python scripts/prepare_fleurs_ru.py --help > $null
+          uv run --python .venv --no-project python scripts/compare_windows_engines.py --help > $null

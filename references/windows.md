@@ -11,10 +11,15 @@ Microsoft C++ Build Tools and a Windows SDK.
 
 ## First import on this machine
 
-1. After `inspect`, run `media-import asr-profile status --json`. Use its
-   adapter, driver and engine inventory; check CPU, available memory and any
-   alternative local binaries if needed. Adapter enumeration alone does not
-   establish that a backend can run inference on that GPU.
+1. After `inspect`, run `media-import asr-profile status --json`. It reports the
+   CPU name and logical cores, available memory, display adapters with drivers,
+   installed engine packages, and the ASR device those engines can actually use.
+   `device_baseline` is the default route for this platform: on Windows it stays
+   `cpu` even when `asr_capability` shows a usable GPU, so do not read the
+   baseline as "the best this machine can do". If you need an alternative local
+   binary, check it yourself; the report is a starting inventory, not a limit.
+   Adapter enumeration alone does not establish that a backend can run inference
+   on that GPU.
 2. If the matching profile is current, reuse it. If missing, stale, or the user
    requests a new comparison, propose short calibration with public local audio
    and a reference transcript for the languages being tuned. Get approval for

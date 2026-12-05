@@ -180,8 +180,10 @@ wall-time reduction `>= 20%`, `3` repetitions, and a smoke run first.
 
 The harness computes these with `--baseline NAME`:
 
-- `repetitions_ok`: at least 3 valid runs for baseline and candidate (never in
-  smoke mode).
+- `repetitions_ok`: at least 3 *warm* steady-state runs for baseline and
+  candidate (never in smoke mode). With `--cold-model-cache` the first run is a
+  cold-cache run and is excluded, so ask for at least 4 repetitions; 3 total
+  repetitions would leave only 2 warm runs and the gate stays incomplete.
 - `wall_ok`: `(baseline_median_wall - candidate_median_wall) / baseline_median_wall * 100 >= 20`.
 - `wer_ok`: `candidate_median_wer_pp - baseline_median_wer_pp <= 2`.
 - `overall_pass`: all of the above with a reference present.
@@ -211,6 +213,15 @@ escapes the process group (for example a detached model server), it can survive.
 The harness reports `*_unconfirmed` when it cannot confirm the group died, but it
 cannot guarantee cleanup of processes that deliberately leave the group. Treat a
 `timeout_cleanup` of `unconfirmed` as a signal to check the host manually.
+
+`benchmark_asr.py` and `qualify_windows.py` each carry a small process runner
+instead of sharing one. Both are standalone, stdlib-only tools that run from a
+scripts directory, and their runners differ where it matters: the qualification
+runner captures child output and parses JSON, and adds `CREATE_NO_WINDOW` on
+Windows, while the benchmark discards child output so transcripts never reach a
+log. The shared part (process-group creation, tree kill, `taskkill` fallback) is
+equivalent, so the duplication is a deliberate trade-off that keeps each tool
+importable on its own, not a hidden divergence.
 
 ## Known limitations
 
@@ -270,4 +281,3 @@ meeting recording are intentionally not committed or published anywhere in this
 repository; they remain only in local qualification artifacts. To reproduce the
 public figures, see the commands in
 [`MXL-WIN.md`](MXL-WIN.md#build-and-re-run-provenance).
-

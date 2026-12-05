@@ -367,6 +367,85 @@ def main() -> int:
         check("cold cache steady excludes first", cold_base["steady_state"]["run_count"] == 2)
         check("cold cache marker set", cold_base["steady_state"]["excludes_first_run"] is True)
 
+        # The gate counts three *warm* runs. With a cold first run, three
+        # repetitions are only two usable warm measurements, so the gate must
+        # not claim three.
+        cold_gate_manifest = tmp / "bench-cold-gate.json"
+        cold_gate_manifest.write_text(
+            json.dumps(
+                {
+                    "audio": str(audio),
+                    "model_cache_dir": str(cache),
+                    "repetitions": 3,
+                    "timeout_seconds": 20,
+                    "baseline": "base",
+                    "cold_model_cache": True,
+                    "candidates": [{"name": "base"}, {"name": "fast"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        cold_gate_code, cold_gate_summary = run_main(
+            [
+                "--manifest",
+                str(cold_gate_manifest),
+                "--media-import",
+                str(fake),
+                "--ffprobe",
+                "/nonexistent-ffprobe",
+                "--reference-text",
+                str(reference),
+                "--fail-on-gate",
+            ]
+        )
+        assert cold_gate_summary is not None
+        cold_gates = cold_gate_summary["comparison"]["candidates"]["fast"]["gates"]
+        check(
+            "cold + two warm runs do not satisfy the three-warm-run gate",
+            cold_gates["repetitions_ok"] is False,
+            str(cold_gates),
+        )
+        check(
+            "incomplete repetitions fail --fail-on-gate",
+            cold_gate_code == 1,
+            str(cold_gate_code),
+        )
+
+        four_warm_manifest = tmp / "bench-four-warm.json"
+        four_warm_manifest.write_text(
+            json.dumps(
+                {
+                    "audio": str(audio),
+                    "model_cache_dir": str(cache),
+                    "repetitions": 4,
+                    "timeout_seconds": 20,
+                    "baseline": "base",
+                    "cold_model_cache": True,
+                    "candidates": [{"name": "base"}, {"name": "fast"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        _, four_warm_summary = run_main(
+            [
+                "--manifest",
+                str(four_warm_manifest),
+                "--media-import",
+                str(fake),
+                "--ffprobe",
+                "/nonexistent-ffprobe",
+                "--reference-text",
+                str(reference),
+            ]
+        )
+        assert four_warm_summary is not None
+        four_gates = four_warm_summary["comparison"]["candidates"]["fast"]["gates"]
+        check(
+            "cold + three warm runs satisfy the gate",
+            four_gates["repetitions_ok"] is True,
+            str(four_gates),
+        )
+
         # Failure propagation: nonzero exit -> exit 2
         failing = tmp / "failing"
         failing.write_text(
