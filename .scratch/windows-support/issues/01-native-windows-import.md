@@ -85,3 +85,22 @@ native PowerShell (WSL not accepted as evidence). No C++ Build Tools needed for 
 - GPU acceleration is not a default or shipped route (CPU is the Windows default); the
   DirectCompute experiment is not integrated.
 - Only Windows 11 x64 / Python 3.12 was exercised; other versions/architectures are not claimed.
+
+## Comments
+
+### Follow-up: Python 3.11 CI failure
+
+PR #2 (run `47494028153`) failed on Ubuntu and macOS with Python 3.11:
+`NotImplementedError: cannot instantiate 'WindowsPath'` also caused a pytest
+`INTERNALERROR` during failure reporting. Windows jobs passed. The tests patched
+`os.name` globally to `nt`, so `pathlib.Path` selected `WindowsPath` even though
+Python 3.11 had cached its Windows flavour as unsupported at import time.
+
+The local fix (`580c774`, included in the `28e6786` ticket tip) adds module-local
+`is_windows()` helpers in `environment.py` and `sources.py` and uses them for
+MSVC preflight/probing and remote `file://` URI handling. The tests now patch
+those helpers or the existing `subprocesses.is_windows()` helper instead of
+changing `os.name`. The fix commit records 277 passing tests on Python 3.11,
+3.12, and 3.13 with the exact CI dependencies, plus 277 on the local 3.14 venv;
+Ruff 0.11.13 and mypy 1.15.0 passed. These were local checks, not a CI rerun.
+Ticket 01 remains resolved.

@@ -18,6 +18,18 @@ class SourceError(ValueError):
     """Raised when a source cannot be resolved safely."""
 
 
+def is_windows() -> bool:
+    """Single seam for Windows detection; tests patch this, not `os.name`.
+
+    Patching `os.name` globally also changes how `pathlib` builds paths: on
+    Python 3.11 the flavour's support flag is fixed at import time, so a later
+    `os.name = "nt"` makes `Path(...)` try to build a `WindowsPath` and raise
+    `NotImplementedError`. Callers therefore go through this helper.
+    """
+
+    return os.name == "nt"
+
+
 @dataclass(frozen=True)
 class ResolvedSource:
     original: str
@@ -56,7 +68,7 @@ def file_uri_to_path(parsed: object, value: str) -> Path:
     scheme_path = getattr(parsed, "path", "") or ""
     netloc = getattr(parsed, "netloc", "") or ""
     if netloc and netloc.casefold() != "localhost":
-        if os.name != "nt":
+        if not is_windows():
             raise SourceError(
                 "file:// URIs with a remote host are only supported on Windows; "
                 f"mount the share or pass a local path: {value}"
