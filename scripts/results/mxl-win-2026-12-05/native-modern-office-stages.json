@@ -1,0 +1,366 @@
+{
+  "status": "pass",
+  "platform": {
+    "machine": "AMD64",
+    "python": "3.12.16",
+    "release": "11",
+    "system": "Windows"
+  },
+  "versions": {
+    "docling": "2.121.0",
+    "docling-core": "2.109.0",
+    "openpyxl": "3.1.5",
+    "pro-ledin-media-import": "0.4.0",
+    "python": "3.12.16",
+    "python-docx": "1.2.0",
+    "python-pptx": "1.0.2"
+  },
+  "libreoffice": null,
+  "environment_guards": null,
+  "routes": [
+    {
+      "route": "docx",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "conversion_route_docling": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "office_image_asset_hash": true,
+            "office_image_asset_media_type": true,
+            "office_image_asset_present": true,
+            "office_image_asset_size": true,
+            "office_image_dimensions": true,
+            "office_image_markdown_link": true,
+            "office_image_mode": true,
+            "office_image_placement_after": true,
+            "office_image_reference": true,
+            "office_structure_bullets": true,
+            "office_structure_headings": true,
+            "office_structure_table": true,
+            "office_text_order": true,
+            "office_text_phrases": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "document_count": true,
+            "dry_run_flag": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_soffice_diagnostic": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "document_count": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_soffice_diagnostic": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "resume": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "conversion_route_docling": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "office_image_asset_hash": true,
+            "office_image_asset_media_type": true,
+            "office_image_asset_present": true,
+            "office_image_asset_size": true,
+            "office_image_dimensions": true,
+            "office_image_markdown_link": true,
+            "office_image_mode": true,
+            "office_image_placement_after": true,
+            "office_image_reference": true,
+            "office_structure_bullets": true,
+            "office_structure_headings": true,
+            "office_structure_table": true,
+            "office_text_order": true,
+            "office_text_phrases": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "resume_asset_unchanged": true,
+            "resume_output_unchanged": true,
+            "resume_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "xlsx",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "conversion_route_docling": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "office_image_asset_hash": true,
+            "office_image_asset_media_type": true,
+            "office_image_asset_present": true,
+            "office_image_asset_size": true,
+            "office_image_dimensions": true,
+            "office_image_markdown_link": true,
+            "office_image_mode": true,
+            "office_image_placement_after": true,
+            "office_image_reference": true,
+            "office_structure_bullets": true,
+            "office_structure_headings": true,
+            "office_structure_table": true,
+            "office_text_order": true,
+            "office_text_phrases": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "document_count": true,
+            "dry_run_flag": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_soffice_diagnostic": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "document_count": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_soffice_diagnostic": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "resume": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "conversion_route_docling": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "office_image_asset_hash": true,
+            "office_image_asset_media_type": true,
+            "office_image_asset_present": true,
+            "office_image_asset_size": true,
+            "office_image_dimensions": true,
+            "office_image_markdown_link": true,
+            "office_image_mode": true,
+            "office_image_placement_after": true,
+            "office_image_reference": true,
+            "office_structure_bullets": true,
+            "office_structure_headings": true,
+            "office_structure_table": true,
+            "office_text_order": true,
+            "office_text_phrases": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "resume_asset_unchanged": true,
+            "resume_output_unchanged": true,
+            "resume_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "pptx",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "conversion_route_docling": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "office_image_asset_hash": true,
+            "office_image_asset_media_type": true,
+            "office_image_asset_present": true,
+            "office_image_asset_size": true,
+            "office_image_dimensions": true,
+            "office_image_markdown_link": true,
+            "office_image_mode": true,
+            "office_image_placement_after": true,
+            "office_image_placement_before": true,
+            "office_image_reference": true,
+            "office_structure_bullets": true,
+            "office_structure_headings": true,
+            "office_structure_table": true,
+            "office_text_order": true,
+            "office_text_phrases": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "document_count": true,
+            "dry_run_flag": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_soffice_diagnostic": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "document_count": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_soffice_diagnostic": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "resume": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "conversion_route_docling": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "office_image_asset_hash": true,
+            "office_image_asset_media_type": true,
+            "office_image_asset_present": true,
+            "office_image_asset_size": true,
+            "office_image_dimensions": true,
+            "office_image_markdown_link": true,
+            "office_image_mode": true,
+            "office_image_placement_after": true,
+            "office_image_placement_before": true,
+            "office_image_reference": true,
+            "office_structure_bullets": true,
+            "office_structure_headings": true,
+            "office_structure_table": true,
+            "office_text_order": true,
+            "office_text_phrases": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "resume_asset_unchanged": true,
+            "resume_output_unchanged": true,
+            "resume_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    }
+  ]
+}
