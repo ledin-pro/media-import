@@ -265,12 +265,29 @@ policy changes:
 python scripts/test_qualify_windows.py
 ```
 
-Both suites need a POSIX host because their fake `media-import` is an executable
-script. CI runs them on Linux and macOS (`.github/workflows/test.yml`,
-`harness` job) and separately checks that both tools import and print help under
-native Windows (`harness-windows` job). A full timed run needs the reference
-host's hardware, models, and FFmpeg; it is a manual, separately reproduced
-measurement, not a CI gate.
+`scripts/qualify_office_windows.py` is the modern Office companion
+(DOCX/XLSX/PPTX through Docling). It generates small, reproducible Office
+fixtures with unique text markers, headings, a bullet list, a table and one
+managed PNG image, then checks `inspect`, dry run, confirmed import, validation
+and resume evidence in the manifest and Markdown. `soffice`/`libreoffice` are
+removed from the child `PATH`, so a passing route proves there is no LibreOffice
+prerequisite, and a non-`docling` conversion route fails the claim. Its
+self-tests use the same fake-executable pattern:
+
+```bash
+python scripts/test_qualify_office_windows.py
+```
+
+The Office self-tests need `python-docx`, `python-pptx` and `openpyxl` only to
+generate fixtures; without them the fixture-dependent checks skip and the
+standard-library evidence checks still run.
+
+The three self-test suites use a POSIX fake `media-import` executable. CI runs
+these suites on Linux and macOS (`harness`) and checks that the tools compile and
+print help on native Windows (`harness-windows`). See the
+[0.4.0 native Modern Office results](MXL-WIN.md#modern-office-qualification-on-media-import-040)
+for the separate end-to-end Windows run. A full timed ASR run uses the reference
+host's hardware, models, and FFmpeg and runs outside CI.
 
 ## Evidence in this repository
 

@@ -71,6 +71,21 @@ For the external audio fixture, pass its URL with `--http-source`, then set
 `--http-provider docling-native --http-model whisper_small --http-language en`.
 The raw initial fixture summary predates the public HTTPS and text-PDF reruns.
 
+## Modern Office qualification on `media-import` 0.4.0
+
+On 2026-12-05, we installed the published `media-import` 0.4.0 release in a
+fresh native Python 3.12.16 environment on `mxl-win` (Windows 11 x64). The
+dependency check passed with Docling 2.121.0. DOCX, XLSX, and PPTX each passed
+`inspect`, dry run, confirmed import, `validate`, and resume. For all three
+synthetic fixtures we verified expected text and order, format-specific
+structure, a managed PNG, and unchanged Markdown and image assets on resume.
+
+The [modern Office helper](qualify_office_windows.py) disables the
+Office fallback and removes `soffice` and `libreoffice` from the process `PATH`.
+Docling handled all three formats without LibreOffice. This result covers the
+published 0.4.0 release; we did not use the earlier 0.3.0 candidate run as
+release evidence. Legacy `.doc`, `.xls`, and `.ppt` were outside this check.
+
 ## Built-in CPU model screen
 
 One warmed, offline full import per candidate on the same 164.7 s concatenation
