@@ -95,6 +95,53 @@ check "rejects a symlink member" '! run -StageDir "$work/stage5" -ManifestPath "
 
 check "SkipDownload fails on a cold cache" '! run -StageDir "$work/stage4" -ManifestPath "$work/good.json" -CacheDir "$work/cache4" -SkipDownload >/dev/null 2>&1'
 
+# --- Input containment: hostile package/dest names must be refused -----------
+# A manifest package filename that tries to escape the cache/ or stage dirs is a
+# hostile input and must be rejected before any download or write.
+python3 - "$work" <<'PY'
+import json, os, sys
+work = sys.argv[1]
+base = json.load(open(os.path.join(work, "good.json")))
+for label, mutate in {
+    "evil-filename": lambda pkg: pkg.update(filename="../escape.tar.zst"),
+    "absolute-filename": lambda pkg: pkg.update(filename="/tmp/escape.tar.zst"),
+    "evil-dest": lambda pkg: pkg["staged"][0].update(dest="../../escape.bin"),
+    "absolute-dest": lambda pkg: pkg["staged"][0].update(dest="/tmp/escape.bin"),
+}.items():
+    manifest = json.loads(json.dumps(base))
+    mutate(manifest["packages"][0])
+    json.dump(manifest, open(os.path.join(work, label + ".json"), "w"))
+PY
+check "rejects a package filename that escapes the cache dir" '! run -StageDir "$work/stage-ef" -ManifestPath "$work/evil-filename.json" -CacheDir "$work/cache-ef" >/dev/null 2>&1'
+check "rejects an absolute package filename" '! run -StageDir "$work/stage-af" -ManifestPath "$work/absolute-filename.json" -CacheDir "$work/cache-af" >/dev/null 2>&1'
+check "rejects a dest that escapes the stage dir" '! run -StageDir "$work/stage-ed" -ManifestPath "$work/evil-dest.json" -CacheDir "$work/cache-ed" >/dev/null 2>&1'
+check "rejects an absolute dest" '! run -StageDir "$work/stage-ad" -ManifestPath "$work/absolute-dest.json" -CacheDir "$work/cache-ad" >/dev/null 2>&1'
+check "no absolute escaped dest file was written" '[ ! -e /tmp/escape.bin ]'
+
+# --- Output containment: StageDir/CacheDir must not overlap ------------------
+check "rejects a CacheDir nested inside StageDir" '! run -StageDir "$work/stage-ov" -ManifestPath "$work/good.json" -CacheDir "$work/stage-ov/cache" >/dev/null 2>&1'
+check "rejects a StageDir nested inside CacheDir" '! run -StageDir "$work/cache-ov/stage" -ManifestPath "$work/good.json" -CacheDir "$work/cache-ov" >/dev/null 2>&1'
+check "rejects an identical CacheDir and StageDir" '! run -StageDir "$work/same" -ManifestPath "$work/good.json" -CacheDir "$work/same" >/dev/null 2>&1'
+
+# --- URL provenance: sanitized base URL, HTTPS or local file only ------------
+python3 - "$work" <<'PY'
+import json, os, sys
+work = sys.argv[1]
+base = json.load(open(os.path.join(work, "good.json")))
+for label, repo in {
+    "http-repo": "http://repo.msys2.org/mingw/ucrt64/",
+    "insecure-traversal": "https://host/../escape/",
+    "file-host": "file://otherhost/tmp/",
+}.items():
+    manifest = json.loads(json.dumps(base))
+    manifest["source"]["repo"] = repo
+    json.dump(manifest, open(os.path.join(work, label + ".json"), "w"))
+PY
+check "rejects a plain-HTTP base URL" '! run -StageDir "$work/stage-http" -ManifestPath "$work/http-repo.json" -CacheDir "$work/cache-http" >/dev/null 2>&1'
+check "rejects a base URL with path traversal" '! run -StageDir "$work/stage-tr" -ManifestPath "$work/insecure-traversal.json" -CacheDir "$work/cache-tr" >/dev/null 2>&1'
+check "rejects a remote file:// host" '! run -StageDir "$work/stage-fh" -ManifestPath "$work/file-host.json" -CacheDir "$work/cache-fh" >/dev/null 2>&1'
+check "accepts a local file:// source" 'run -StageDir "$work/stage-okfile" -ManifestPath "$work/good.json" -CacheDir "$work/cache-okfile" >/dev/null 2>&1'
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

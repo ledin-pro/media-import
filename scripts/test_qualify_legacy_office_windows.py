@@ -59,15 +59,24 @@ ENDOFCHAIN = 0xFFFFFFFE
 FREESECT = 0xFFFFFFFF
 
 
-def make_cfb(streams: dict[str, bytes]) -> bytes:
+def make_cfb(
+    streams: dict[str, bytes],
+    *,
+    sector_size: int = 512,
+    entry_types: dict[str, int] | None = None,
+    major_version: int | None = None,
+) -> bytes:
     """Build a minimal valid CFB container with one stream sector per entry.
 
     Enough structure for the qualification scanner: header, one FAT sector,
     one directory sector and the requested streams. LibreOffice is never
-    involved.
+    involved. ``sector_size`` selects the version-3 (512) or version-4 (4096)
+    layout; ``entry_types`` overrides the directory object type (2 = stream,
+    1 = storage).
     """
 
-    sector = 512
+    sector = sector_size
+    objects = entry_types or {}
     names = list(streams)
     data_sectors = []
     starts = {}
@@ -120,7 +129,7 @@ def make_cfb(streams: dict[str, bytes]) -> bytes:
         entries.append(
             entry(
                 name,
-                2,
+                objects.get(name, 2),
                 starts[name],
                 len(streams[name]),
             )
@@ -130,9 +139,10 @@ def make_cfb(streams: dict[str, bytes]) -> bytes:
     header = bytearray(512)
     header[0:8] = CFB_MAGIC
     header[24:26] = struct.pack("<H", 0x003E)
-    header[26:28] = struct.pack("<H", 0x0003)
+    major = major_version if major_version is not None else (4 if sector == 4096 else 3)
+    header[26:28] = struct.pack("<H", major)
     header[28:30] = struct.pack("<H", 0xFFFE)
-    header[30:32] = struct.pack("<H", 9)
+    header[30:32] = struct.pack("<H", sector.bit_length() - 1)
     header[32:34] = struct.pack("<H", 6)
     header[44:48] = struct.pack("<I", 1)
     header[48:52] = struct.pack("<I", 1)
@@ -142,7 +152,10 @@ def make_cfb(streams: dict[str, bytes]) -> bytes:
     header[76:80] = struct.pack("<I", 0)
     for offset in range(80, 512, 4):
         header[offset : offset + 4] = struct.pack("<I", FREESECT)
-    return bytes(header) + fat_sector + directory + b"".join(data_sectors)
+    # The 512-byte header occupies exactly one sector, zero-padded to the file
+    # sector size (3584 bytes of padding for version-4 4096-byte sectors).
+    header_sector = bytes(header).ljust(sector, b"\x00")
+    return header_sector + fat_sector + directory + b"".join(data_sectors)
 
 
 DOC_BODY = textwrap.dedent(
@@ -385,6 +398,43 @@ def test_cfb_scanner() -> None:
     check(
         "embedded objects are rejected",
         legacy.verify_legacy_fixture_bytes(embedded, ".doc").ok is False,
+    )
+
+    # Version-4 containers use 4096-byte sectors; the sector offset must follow
+    # the size declared in the header, not a hard-coded 512.
+    v4 = make_cfb({"WordDocument": b"word body"}, sector_size=4096)
+    v4_evidence = legacy.verify_legacy_fixture_bytes(v4, ".doc")
+    check("4096-byte sector CFB is recognised", v4_evidence.cfb is True, str(v4_evidence))
+    check(
+        "4096-byte sector CFB keeps its module stream",
+        v4_evidence.module_present is True and v4_evidence.ok is True,
+        str(v4_evidence),
+    )
+
+    # A sector-size field that does not match the declared major version is
+    # inconsistent and must be refused rather than silently mis-offset.
+    mismatched = bytearray(make_cfb({"WordDocument": b"word"}, sector_size=512))
+    mismatched[30:32] = struct.pack("<H", 12)  # claims 4096 sectors, files are 512
+    try:
+        legacy.verify_legacy_fixture_bytes(bytes(mismatched), ".doc")
+    except legacy.LegacyQualifyError:
+        check("inconsistent sector geometry is rejected", True)
+    else:
+        check(
+            "inconsistent sector geometry is rejected",
+            legacy.verify_legacy_fixture_bytes(bytes(mismatched), ".doc").ok is False,
+        )
+
+    # The expected module must be an actual stream (object type 2). A storage
+    # (type 1) that merely shares the name does not carry the document.
+    storage_only = make_cfb(
+        {"WordDocument": b"word"}, entry_types={"WordDocument": 1}
+    )
+    storage_evidence = legacy.verify_legacy_fixture_bytes(storage_only, ".doc")
+    check(
+        "module storage is not a module stream",
+        storage_evidence.module_present is False and storage_evidence.ok is False,
+        str(storage_evidence),
     )
 
 

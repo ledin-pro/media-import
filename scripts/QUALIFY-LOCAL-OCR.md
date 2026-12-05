@@ -51,9 +51,13 @@ evidence**; it neither exercises `media-import --frame-mode text` nor
 `--only video_e2e` drives the real production import:
 `inspect`, `import --dry-run`, `import --confirmed`, `validate` and
 `import --confirmed --resume` for one 90 s, three-scene synthetic video built
-from the same bilingual scenes. It needs a supplied public WAV
-(`--public-wav`) for genuine ASR, `--media-import`, and a **prewarmed GigaAM CPU
-cache** (`--gigaam-cache`). GigaAM loads weights from a direct URL, not the Hugging
+from the same bilingual scenes. It needs real speech audio for ASR — either a
+supplied public WAV (`--public-wav`, plus at least one `--speech-phrase` expected
+in its transcript) **or** the helper's built-in Russian synthetic speech (the
+default when `--public-wav` is omitted) — as well as `--media-import` and a
+**prewarmed GigaAM CPU cache** (`--gigaam-cache`). Built-in speech is Russian
+because GigaAM is Russian-only, so a non-Russian `--video-e2e-language` requires
+a supplied public WAV. GigaAM loads weights from a direct URL, not the Hugging
 Face hub, so the route checks the cache for
 `v3_e2e_rnnt.ckpt` + `v3_e2e_rnnt_tokenizer.model` (under `docling-gigaam/` or
 `hub/docling-gigaam/`) **before** staging and never downloads; an incomplete or

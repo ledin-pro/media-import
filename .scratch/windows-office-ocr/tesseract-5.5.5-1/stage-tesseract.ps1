@@ -92,6 +92,75 @@ function Resolve-Tool([string]$Name) {
     return $cmd.Source
 }
 
+function Assert-SafeBaseUrl([string]$Url) {
+    # Only an official HTTPS base or a local file:// source is accepted. A
+    # plain-HTTP mirror, an embedded path-traversal segment, or a remote
+    # file:// host is refused before any download is attempted; no URL is ever
+    # built from user input beyond appending the manifest filename.
+    if ([string]::IsNullOrWhiteSpace($Url)) { throw "empty package base URL" }
+    if ($Url -match '[\x00-\x20]') { throw "base URL contains whitespace or control characters" }
+    if ($Url -match '\.\.') { throw "base URL contains a parent-traversal segment: $Url" }
+    $uri = $null
+    if (-not [uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$uri)) {
+        throw "base URL is not absolute: $Url"
+    }
+    if (-not $uri.AbsolutePath.EndsWith('/')) { throw "base URL must end with '/': $Url" }
+    if ($uri.Scheme -eq 'https') {
+        if ([string]::IsNullOrWhiteSpace($uri.Host)) { throw "https base URL has no host" }
+        return
+    }
+    if ($uri.Scheme -eq 'file') {
+        $uriHost = [string]$uri.Host
+        if ($uriHost -and $uriHost -ne 'localhost') {
+            throw "remote file URL host is not allowed: $uriHost"
+        }
+        return
+    }
+    throw "unsupported base URL scheme '$($uri.Scheme)'; use https or a local file source"
+}
+
+function Assert-SafeFileName([string]$Name) {
+    if ([string]::IsNullOrWhiteSpace($Name)) { throw "empty package filename" }
+    if ($Name.Contains('/') -or $Name.Contains('\')) { throw "package filename contains a separator: $Name" }
+    if ($Name -match '^[A-Za-z]:') { throw "drive-qualified package filename: $Name" }
+    if ($Name.Contains([char]0)) { throw "NUL in package filename: $Name" }
+    if ($Name -eq '.' -or $Name -eq '..') { throw "package filename is a traversal token: $Name" }
+}
+
+function Assert-SafeDest([string]$Dest, [string]$Root) {
+    if ([string]::IsNullOrWhiteSpace($Dest)) { throw "empty staged destination" }
+    if ($Dest.StartsWith('/') -or $Dest.StartsWith('\')) { throw "absolute staged destination: $Dest" }
+    if ($Dest -match '^[A-Za-z]:') { throw "drive-qualified staged destination: $Dest" }
+    if ($Dest.Contains('\')) { throw "backslash staged destination: $Dest" }
+    if ($Dest.Contains([char]0)) { throw "NUL in staged destination: $Dest" }
+    foreach ($part in $Dest.Split('/')) {
+        if ($part -eq '..') { throw "parent traversal in staged destination: $Dest" }
+        if ($part -eq '') { throw "empty path segment in staged destination: $Dest" }
+    }
+    $resolved = [System.IO.Path]::GetFullPath((Join-Path $Root ($Dest -replace '/', [System.IO.Path]::DirectorySeparatorChar)))
+    $rootResolved = [System.IO.Path]::GetFullPath($Root)
+    $sep = [System.IO.Path]::DirectorySeparatorChar
+    if (-not $resolved.StartsWith($rootResolved.TrimEnd($sep) + $sep, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "staged destination escapes the stage dir: $Dest"
+    }
+}
+
+function Assert-DistinctRoots([string]$Stage, [string]$Cache) {
+    # StageDir and CacheDir must be separate trees: nesting either inside the
+    # other (or sharing a root) would let staging writes land in the download
+    # cache or vice versa.
+    $sep = [System.IO.Path]::DirectorySeparatorChar
+    $s = ([System.IO.Path]::GetFullPath($Stage)).TrimEnd($sep)
+    $c = ([System.IO.Path]::GetFullPath($Cache)).TrimEnd($sep)
+    if ($s -eq $c) { throw "StageDir and CacheDir must differ" }
+    if ($s.StartsWith($c + $sep, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "StageDir must not be nested inside CacheDir"
+    }
+    if ($c.StartsWith($s + $sep, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "CacheDir must not be nested inside StageDir"
+    }
+}
+
 if (-not $ManifestPath) {
     $ManifestPath = Join-Path $PSScriptRoot 'manifest.json'
 }
@@ -104,6 +173,7 @@ if ($manifest.schema -ne 'media-import/windows-tesseract-staging-manifest/v1') {
 }
 if (-not $BaseUrl) { $BaseUrl = [string]$manifest.source.repo }
 if (-not $BaseUrl.EndsWith('/')) { $BaseUrl = $BaseUrl + '/' }
+Assert-SafeBaseUrl $BaseUrl
 
 $StageDir = [System.IO.Path]::GetFullPath($StageDir)
 if (-not $CacheDir) {
@@ -112,6 +182,7 @@ if (-not $CacheDir) {
     $CacheDir = Join-Path $parent ($leaf + '-cache')
 }
 $CacheDir = [System.IO.Path]::GetFullPath($CacheDir)
+Assert-DistinctRoots $StageDir $CacheDir
 
 $binDir = Join-Path $StageDir 'bin'
 $tessdataDir = Join-Path $StageDir 'share\tessdata'
@@ -185,6 +256,7 @@ try {
         $index++
         $name = [string]$pkg.name
         $file = [string]$pkg.filename
+        Assert-SafeFileName $file
         $sha = ([string]$pkg.sha256).ToLowerInvariant()
         $expectedBytes = [int64]$pkg.bytes
         Write-Host ("[{0}/{1}] {2} {3}" -f $index, $total, $name, $pkg.version)
@@ -293,6 +365,7 @@ try {
             if ($actual -ne $expected) {
                 throw "member hash mismatch: $member (expected $expected, got $actual)"
             }
+            Assert-SafeDest $destRel $StageDir
             $target = Join-Path $StageDir ($destRel -replace '/', [System.IO.Path]::DirectorySeparatorChar)
             $targetDir = Split-Path -Parent $target
             New-Item -ItemType Directory -Force -Path $targetDir | Out-Null

@@ -73,8 +73,13 @@ tesseract --list-langs   # expect eng, osd, rus
 
 ## Safety properties enforced by the helper
 
-- Downloads only the `filename` values listed in `manifest.json`; the base URL is
-  fixed to the manifest `source.repo`. No URL is built from user input.
+- Downloads only the `filename` values listed in `manifest.json`. The base URL
+  is fixed to the manifest `source.repo` or an explicit `-BaseUrl`, and is
+  validated before use: only an **official HTTPS** base or a **local
+  `file://`** source is accepted (a plain-HTTP mirror, an embedded `..`
+  segment, or a remote `file://` host is refused). A package `filename` must be
+  a bare name — separators, drive letters, and `.`/`..` are rejected — so no URL
+  or cache path is ever built from hostile input.
 - Verifies size and SHA-256 of every archive before extraction; a failed download
   is deleted, not used.
 - Accepts only a whitelisted member list per package. Member names are rejected
@@ -84,6 +89,11 @@ tesseract --list-langs   # expect eng, osd, rus
   whitelisted members.
 - After extraction, each file must be a regular file, not a symlink or reparse
   point, must resolve inside the temp dir, and must match its per-file SHA-256.
+- Every staged `dest` must be a relative path inside `StageDir`; absolute,
+  drive-qualified, or `..`-escaping destinations are refused, so staging can
+  never write outside the chosen trees.
+- `StageDir` and `CacheDir` must be separate trees; nesting either inside the
+  other (or sharing a root) is refused.
 - Final pass re-verifies every manifest destination inside the stage dir.
 - No pacman, no `.INSTALL` scripts, no post-install hooks, no registry, no
   system `PATH`, no service.
@@ -91,7 +101,7 @@ tesseract --list-langs   # expect eng, osd, rus
 ## Verification performed locally (macOS, synthetic + real archives)
 
 Same script, PowerShell 7.5.4, bsdtar 3.5.3 / libarchive 3.7.4. `./selftest.sh`
-reproduces the synthetic cases (10/10 passing):
+reproduces the synthetic cases (22/22 passing):
 
 1. Synthetic single-package archive via `file://` mirror → staged, `-VerifyOnly`
    passes, determinism confirmed.
@@ -111,6 +121,13 @@ reproduces the synthetic cases (10/10 passing):
    `ole32`, `CRYPT32`, etc. remain), i.e. the DLL set is complete.
 9. `resolve-closure.py` against the pinned `ucrt64.db` → "manifest matches the
    index closure exactly" (3 roots → 50 packages).
+10. Input/output containment: a package `filename` or staged `dest` that is
+    absolute, drive-qualified, separator-bearing, or `..`-escaping is refused
+    before any write; a `StageDir`/`CacheDir` pair that is nested or identical
+    is refused. No escaped file appears outside the chosen trees.
+11. URL provenance: a plain-HTTP base, a base URL with a `..` segment, and a
+    remote `file://` host are all refused; a local `file://` source still
+    stages.
 
 Not yet run on Windows itself: `tesseract --version` / `--list-langs` and an OCR
 pass are the host-side acceptance step, and are for the OCR fixture agent to

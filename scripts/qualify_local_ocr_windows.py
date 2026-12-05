@@ -2428,6 +2428,7 @@ def _e2e_manifest_evidence(
             "e2e_no_external_ocr": False,
             "e2e_picture_events": False,
             "e2e_frames_with_text": False,
+            "e2e_picture_timestamps_valid": False,
             "e2e_sampler_one_frame_per_scene": False,
             "e2e_static_phrase_every_frame": False,
             "e2e_scene_phrase_sequence": False,
@@ -2499,21 +2500,26 @@ def _e2e_manifest_evidence(
         # the scene its timestamp falls into. The banner must be present in
         # every frame; scene phrases must follow scene order.
         timed: list[tuple[float, str, str]] = []
+        timestamps_valid = True
         for event in picture_events:
             event_id = str(event.get("event_id") or "")
             raw_track = event.get("track")
             track: dict[str, Any] = raw_track if isinstance(raw_track, dict) else {}
             start = track.get("start_time")
-            try:
-                timestamp = float(start) if start is not None else None
-            except (TypeError, ValueError):
-                timestamp = None
+            timestamp = _finite_timestamp(start)
+            if timestamp is None:
+                # A missing, non-numeric, non-finite, negative, or out-of-range
+                # scene timestamp cannot be mapped to a scene; fail closed
+                # instead of clamping it into one.
+                timestamps_valid = False
+                timestamp = 0.0
             text = ""
             recognized = ocr_map.get(event_id) if isinstance(ocr_map, dict) else None
             if isinstance(recognized, dict):
                 text = str(recognized.get("text") or "")
-            timed.append((timestamp if timestamp is not None else -1.0, event_id, text))
+            timed.append((timestamp, event_id, text))
         timed.sort(key=lambda entry: entry[0])
+        checks["e2e_picture_timestamps_valid"] = timestamps_valid
 
         static_ok = bool(timed) and all(
             all(
@@ -2525,7 +2531,7 @@ def _e2e_manifest_evidence(
         )
         checks["e2e_static_phrase_every_frame"] = static_ok
 
-        sequence_ok = bool(timed)
+        sequence_ok = timestamps_valid and bool(timed)
         observed_scenes: list[int] = []
         for timestamp, _, text in timed:
             scene = _scene_index_e2e(timestamp)
@@ -2554,7 +2560,9 @@ def _e2e_manifest_evidence(
                 # fails if one frame's text is missing even when another frame
                 # carries it elsewhere in the document.
                 blocks = _visual_text_blocks(body)
-                markdown_phrase_ok = len(blocks) == len(timed) and bool(blocks)
+                markdown_phrase_ok = (
+                    timestamps_valid and len(blocks) == len(timed) and bool(blocks)
+                )
                 if markdown_phrase_ok:
                     for (timestamp, _, _), block in zip(timed, blocks, strict=False):
                         scene = _scene_index_e2e(timestamp)
@@ -2635,6 +2643,27 @@ def _visual_text_blocks(body: str) -> list[str]:
 def _scene_index_e2e(timestamp: float) -> int:
     index = int(max(0.0, timestamp) // E2E_SCENE_SECONDS)
     return max(0, min(E2E_SCENE_COUNT - 1, index))
+
+
+def _finite_timestamp(value: Any) -> float | None:
+    """Return a valid in-range scene timestamp or ``None``.
+
+    A picture event timestamp must be a finite number within the generated
+    video's duration; otherwise it cannot be mapped to a scene and the route
+    fails closed instead of clamping it.
+    """
+
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        timestamp = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(timestamp):
+        return None
+    if timestamp < 0 or timestamp > E2E_VIDEO_SECONDS + 0.25:
+        return None
+    return timestamp
 
 
 def _e2e_check_result(
