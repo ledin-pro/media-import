@@ -265,6 +265,23 @@ policy changes:
 python scripts/test_qualify_windows.py
 ```
 
+`scripts/qualify_office_windows.py` is the modern Office companion
+(DOCX/XLSX/PPTX through Docling). It generates small, reproducible Office
+fixtures with unique text markers, headings, a bullet list, a table and one
+managed PNG image, then checks `inspect`, dry run, confirmed import, validation
+and resume evidence in the manifest and Markdown. `soffice`/`libreoffice` are
+removed from the child `PATH`, so a passing route proves there is no LibreOffice
+prerequisite, and a non-`docling` conversion route fails the claim. Its
+self-tests use the same fake-executable pattern:
+
+```bash
+python scripts/test_qualify_office_windows.py
+```
+
+The Office self-tests need `python-docx`, `python-pptx` and `openpyxl` only to
+generate fixtures; without them the fixture-dependent checks skip and the
+standard-library evidence checks still run.
+
 Both suites need a POSIX host because their fake `media-import` is an executable
 script. CI runs them on Linux and macOS (`.github/workflows/test.yml`,
 `harness` job) and separately checks that both tools import and print help under
