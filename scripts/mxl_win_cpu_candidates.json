@@ -1,0 +1,20 @@
+{
+  "baseline": "gigaam-v3-rnnt-cpu",
+  "candidates": [
+    {
+      "name": "gigaam-v3-rnnt-cpu",
+      "args": ["--transcription-provider", "gigaam", "--language", "ru"],
+      "env": {"MEDIA_IMPORT_DOCLING_DEVICE": "cpu"}
+    },
+    {
+      "name": "whisper-small-cpu",
+      "args": ["--transcription-provider", "docling-native", "--language", "ru"],
+      "env": {"MEDIA_IMPORT_TRANSCRIPTION_MODEL": "whisper_small", "MEDIA_IMPORT_DOCLING_DEVICE": "cpu"}
+    },
+    {
+      "name": "whisper-turbo-cpu",
+      "args": ["--transcription-provider", "docling-native", "--language", "ru"],
+      "env": {"MEDIA_IMPORT_TRANSCRIPTION_MODEL": "whisper_turbo", "MEDIA_IMPORT_DOCLING_DEVICE": "cpu"}
+    }
+  ]
+}

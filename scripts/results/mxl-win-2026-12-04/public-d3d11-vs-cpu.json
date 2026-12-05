@@ -1,0 +1,296 @@
+{
+  "summary": {
+    "cpu": {
+      "success": 17,
+      "attempted": 20,
+      "median_seconds_per_clip": 7.534737899899483,
+      "throughput": 0.9959483351128688,
+      "wer_pct": 8.547008547008547
+    },
+    "d3d11": {
+      "success": 20,
+      "attempted": 20,
+      "median_seconds_per_clip": 4.941948399879038,
+      "throughput": 1.4749385084519346,
+      "wer_pct": 13.468013468013469
+    }
+  },
+  "runs": {
+    "cpu": [
+      {
+        "clip": "13632175593719991398.wav",
+        "seconds": 7.9128674999810755,
+        "audio_seconds": 7.08,
+        "edits": 1,
+        "words": 13
+      },
+      {
+        "clip": "10669014641440041936.wav",
+        "seconds": 8.059640999883413,
+        "audio_seconds": 7.56,
+        "edits": 0,
+        "words": 15
+      },
+      {
+        "clip": "17899007345629936324.wav",
+        "seconds": 8.460041699931026,
+        "audio_seconds": 9.0,
+        "edits": 1,
+        "words": 16
+      },
+      {
+        "clip": "11203877422067099161.wav",
+        "seconds": 8.130766100017354,
+        "audio_seconds": 7.08,
+        "edits": 0,
+        "words": 11
+      },
+      {
+        "clip": "11105320946375128409.wav",
+        "seconds": 7.503186700167134,
+        "audio_seconds": 5.46,
+        "edits": 4,
+        "words": 10
+      },
+      {
+        "clip": "8488797986333955891.wav",
+        "seconds": 7.327643800061196,
+        "audio_seconds": 7.68,
+        "edits": 0,
+        "words": 12
+      },
+      {
+        "clip": "7856152970092989014.wav",
+        "seconds": 7.503630300052464,
+        "audio_seconds": 5.76,
+        "edits": 0,
+        "words": 9
+      },
+      {
+        "clip": "1328463586577772686.wav",
+        "failure": "invalid transcript"
+      },
+      {
+        "clip": "5328081163168782913.wav",
+        "seconds": 7.534737899899483,
+        "audio_seconds": 8.16,
+        "edits": 4,
+        "words": 17
+      },
+      {
+        "clip": "11904015100832274534.wav",
+        "seconds": 7.189647700171918,
+        "audio_seconds": 7.74,
+        "edits": 0,
+        "words": 11
+      },
+      {
+        "clip": "6376400483343360134.wav",
+        "seconds": 7.766214200062677,
+        "audio_seconds": 9.48,
+        "edits": 0,
+        "words": 19
+      },
+      {
+        "clip": "7620456442419996724.wav",
+        "seconds": 11.952334799803793,
+        "audio_seconds": 9.96,
+        "edits": 2,
+        "words": 15
+      },
+      {
+        "clip": "5295954390707603771.wav",
+        "seconds": 10.414648100035265,
+        "audio_seconds": 5.76,
+        "edits": 0,
+        "words": 9
+      },
+      {
+        "clip": "8354611102452645030.wav",
+        "seconds": 8.308264299994335,
+        "audio_seconds": 8.28,
+        "edits": 0,
+        "words": 11
+      },
+      {
+        "clip": "9223650652554276025.wav",
+        "seconds": 7.2498592000920326,
+        "audio_seconds": 7.8,
+        "edits": 2,
+        "words": 14
+      },
+      {
+        "clip": "16150462226337863901.wav",
+        "seconds": 7.335655999835581,
+        "audio_seconds": 9.48,
+        "edits": 6,
+        "words": 20
+      },
+      {
+        "clip": "5793650730599358492.wav",
+        "seconds": 6.872259700205177,
+        "audio_seconds": 9.72,
+        "edits": 0,
+        "words": 16
+      },
+      {
+        "clip": "1488915330954892314.wav",
+        "failure": "invalid transcript"
+      },
+      {
+        "clip": "14173686852528478918.wav",
+        "seconds": 6.750729999970645,
+        "audio_seconds": 9.72,
+        "edits": 0,
+        "words": 16
+      },
+      {
+        "clip": "2049046211761935208.wav",
+        "failure": "invalid transcript"
+      }
+    ],
+    "d3d11": [
+      {
+        "clip": "13632175593719991398.wav",
+        "seconds": 4.185084499884397,
+        "audio_seconds": 7.08,
+        "edits": 1,
+        "words": 13
+      },
+      {
+        "clip": "10669014641440041936.wav",
+        "seconds": 5.9937541000545025,
+        "audio_seconds": 7.56,
+        "edits": 0,
+        "words": 15
+      },
+      {
+        "clip": "17899007345629936324.wav",
+        "seconds": 7.143981399945915,
+        "audio_seconds": 9.0,
+        "edits": 2,
+        "words": 16
+      },
+      {
+        "clip": "11203877422067099161.wav",
+        "seconds": 6.834297799970955,
+        "audio_seconds": 7.08,
+        "edits": 2,
+        "words": 11
+      },
+      {
+        "clip": "11105320946375128409.wav",
+        "seconds": 3.8356814000289887,
+        "audio_seconds": 5.46,
+        "edits": 4,
+        "words": 10
+      },
+      {
+        "clip": "8488797986333955891.wav",
+        "seconds": 3.9414929000195116,
+        "audio_seconds": 7.68,
+        "edits": 0,
+        "words": 12
+      },
+      {
+        "clip": "7856152970092989014.wav",
+        "seconds": 3.802984899841249,
+        "audio_seconds": 5.76,
+        "edits": 3,
+        "words": 9
+      },
+      {
+        "clip": "1328463586577772686.wav",
+        "seconds": 4.478325400035828,
+        "audio_seconds": 9.12,
+        "edits": 0,
+        "words": 21
+      },
+      {
+        "clip": "5328081163168782913.wav",
+        "seconds": 5.065183199942112,
+        "audio_seconds": 8.16,
+        "edits": 8,
+        "words": 17
+      },
+      {
+        "clip": "11904015100832274534.wav",
+        "seconds": 6.062709699850529,
+        "audio_seconds": 7.74,
+        "edits": 2,
+        "words": 11
+      },
+      {
+        "clip": "6376400483343360134.wav",
+        "seconds": 5.571117999963462,
+        "audio_seconds": 9.48,
+        "edits": 2,
+        "words": 19
+      },
+      {
+        "clip": "7620456442419996724.wav",
+        "seconds": 4.807914200006053,
+        "audio_seconds": 9.96,
+        "edits": 2,
+        "words": 15
+      },
+      {
+        "clip": "5295954390707603771.wav",
+        "seconds": 11.427202900173143,
+        "audio_seconds": 5.76,
+        "edits": 0,
+        "words": 9
+      },
+      {
+        "clip": "8354611102452645030.wav",
+        "seconds": 7.3287927999626845,
+        "audio_seconds": 8.28,
+        "edits": 0,
+        "words": 11
+      },
+      {
+        "clip": "9223650652554276025.wav",
+        "seconds": 6.690493700094521,
+        "audio_seconds": 7.8,
+        "edits": 6,
+        "words": 14
+      },
+      {
+        "clip": "16150462226337863901.wav",
+        "seconds": 4.483273700112477,
+        "audio_seconds": 9.48,
+        "edits": 5,
+        "words": 20
+      },
+      {
+        "clip": "5793650730599358492.wav",
+        "seconds": 6.820915600052103,
+        "audio_seconds": 9.72,
+        "edits": 0,
+        "words": 16
+      },
+      {
+        "clip": "1488915330954892314.wav",
+        "seconds": 4.552893400192261,
+        "audio_seconds": 9.96,
+        "edits": 0,
+        "words": 22
+      },
+      {
+        "clip": "14173686852528478918.wav",
+        "seconds": 3.8208590000867844,
+        "audio_seconds": 9.72,
+        "edits": 0,
+        "words": 16
+      },
+      {
+        "clip": "2049046211761935208.wav",
+        "seconds": 4.818713599815965,
+        "audio_seconds": 9.9,
+        "edits": 3,
+        "words": 20
+      }
+    ]
+  },
+  "comparison": "same weights, different engines; not device-only acceleration"
+}
