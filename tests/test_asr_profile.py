@@ -7,6 +7,7 @@ touches a GPU, or writes outside `tmp_path`.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -103,6 +104,34 @@ def test_status_report_is_marked_read_only(tmp_path: Path) -> None:
     report = status_report("auto", tmp_path / "profiles")
     assert report["read_only"] is True
     assert report["profile"]["read_only"] is True
+
+
+def _snapshot(root: Path) -> dict[str, tuple[int, int]]:
+    """Every file under `root` with its size and mtime."""
+
+    return {
+        str(path.relative_to(root)): (path.stat().st_size, path.stat().st_mtime_ns)
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def test_discovery_leaves_the_whole_user_tree_untouched(tmp_path: Path, monkeypatch) -> None:
+    """First-run discovery is a pure read: nothing anywhere may change."""
+    from pro.ledin.media_import import cli
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "untouched.txt").write_text("keep\n", encoding="utf-8")
+    monkeypatch.setenv("MEDIA_IMPORT_ASR_PROFILE_DIR", str(home / "profiles"))
+    before = _snapshot(tmp_path)
+
+    for command in ("status", "check"):
+        cli.main(["asr-profile", command, "--json"])
+
+    assert _snapshot(tmp_path) == before
+    assert not (home / "profiles").exists()
+    assert "torch" not in sys.modules
 
 
 def test_status_off_never_looks_for_a_file(tmp_path: Path) -> None:
@@ -1231,3 +1260,138 @@ def test_explicit_keys_ignore_placeholders_but_keep_real_values() -> None:
     assert _explicit_route_keys(
         {"transcription_provider": "gigaam", "docling_device": "cpu"}
     ) == ("docling_device", "transcription_provider")
+
+
+# --------------------------------------------- end-to-end profile CLI workflow
+
+
+def test_saved_profile_is_reused_by_later_imports(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The documented Windows flow: save once, reuse on the next import.
+
+    This crosses the CLI seam and the routing seam, so the profile that the
+    user saved is the exact profile a later import applies.
+    """
+    from pro.ledin.media_import import cli
+    from pro.ledin.media_import.config import load_config
+
+    monkeypatch.setattr(profile_module, "detect_gpu", cpu_gpu)
+    monkeypatch.setattr(profile_module, "engine_fingerprint", lambda: {"torch": "2.15.0"})
+    profile_dir = tmp_path / "profiles"
+
+    saved = cli.main(
+        [
+            "asr-profile",
+            "save",
+            "--profile-dir",
+            str(profile_dir),
+            "--branch",
+            "other=docling-native:whisper_small:cpu",
+            "--confirmed",
+        ]
+    )
+    assert saved == 0
+
+    # A fresh import reads the saved file; it does not need a second flag.
+    config = load_config(
+        overrides={
+            "source": "s.wav",
+            "vault_root": tmp_path / "vault",
+            "output_dir": "c",
+            "asr_profile_dir": profile_dir,
+        },
+        environ={},
+    )
+    resolved = routing.resolve_media_route(
+        "source.wav", config, detector=FakeDetector(confident("en"))
+    )
+    assert resolved.transcription_provider == "docling-native"
+    assert resolved.transcription_model == "whisper_small"
+    assert resolved.docling_device == "cpu"
+    assert resolved._route_reason == "calibrated-profile:other"
+
+
+def test_explicit_override_bypasses_the_saved_profile_on_import(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A meaningful explicit selection replaces the profile as one unit."""
+    from pro.ledin.media_import import cli
+    from pro.ledin.media_import.config import load_config
+
+    monkeypatch.setattr(profile_module, "detect_gpu", cpu_gpu)
+    monkeypatch.setattr(profile_module, "engine_fingerprint", lambda: {"torch": "2.15.0"})
+    profile_dir = tmp_path / "profiles"
+    assert (
+        cli.main(
+            [
+                "asr-profile",
+                "save",
+                "--profile-dir",
+                str(profile_dir),
+                "--branch",
+                "other=docling-native:whisper_small:cpu",
+                "--confirmed",
+            ]
+        )
+        == 0
+    )
+
+    config = load_config(
+        overrides={
+            "source": "s.wav",
+            "vault_root": tmp_path / "vault",
+            "output_dir": "c",
+            "asr_profile_dir": profile_dir,
+            "transcription_model": "whisper_turbo",
+        },
+        environ={},
+    )
+    resolved = routing.resolve_media_route(
+        "source.wav", config, detector=FakeDetector(confident("en"))
+    )
+    assert resolved.transcription_model == "whisper_turbo"
+    assert resolved._route_profile_branch is None
+    assert resolved._route_reason == "confident-non-russian"
+
+
+def test_profile_commands_leave_the_users_default_directory_untouched(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Saved settings must land only where the caller points them."""
+    from pro.ledin.media_import import cli
+    from pro.ledin.media_import.config import load_config
+
+    monkeypatch.setattr(profile_module, "detect_gpu", cpu_gpu)
+    monkeypatch.setattr(profile_module, "engine_fingerprint", lambda: {"torch": "2.15.0"})
+    user_default = tmp_path / "user-default"
+    monkeypatch.setenv("MEDIA_IMPORT_ASR_PROFILE_DIR", str(user_default))
+
+    scoped = tmp_path / "scoped"
+    assert (
+        cli.main(
+            [
+                "asr-profile",
+                "save",
+                "--profile-dir",
+                str(scoped),
+                "--branch",
+                "ru=gigaam:v3_e2e_rnnt:cpu",
+                "--confirmed",
+            ]
+        )
+        == 0
+    )
+    assert (scoped / f"{profile_module.machine_identity()}.json").is_file()
+    assert not user_default.exists()
+
+    untouched = load_config(
+        overrides={"source": "s.wav", "vault_root": tmp_path / "v", "output_dir": "c"},
+        environ={},
+    )
+    assert untouched.asr_profile_dir is None
+    # Resolution happens at use time, so an import's default still points at the
+    # environment location the scoped save never wrote to.
+    assert profile_module.default_profile_dir() == user_default.resolve()
+    assert profile_module.profile_status("auto").state == "missing"
+    assert not user_default.exists()

@@ -47,6 +47,22 @@ media-import = "pro.ledin.media_import.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pro"]
 
+# The wheel ships the agent skill too, so `media-import install-skill` installs
+# the same bundle version as the CLI it came with.
+[tool.hatch.build.targets.wheel.force-include]
+"SKILL.md" = "pro/ledin/media_import/skill/SKILL.md"
+"references" = "pro/ledin/media_import/skill/references"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "src/pro",
+  "tests",
+  "SKILL.md",
+  "references",
+  "README.md",
+  "LICENSE",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
