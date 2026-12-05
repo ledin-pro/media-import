@@ -14,8 +14,10 @@ import os
 import sys
 import tempfile
 import textwrap
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("benchmark_asr", HERE / "benchmark_asr.py")
@@ -298,19 +300,27 @@ def main() -> int:
         reference.write_text(
             "The quick brown fox jumps", encoding="utf-8"
         )
-        gate_code, gate_summary = run_main(
-            [
-                "--manifest",
-                str(manifest_path),
-                "--media-import",
-                str(fake),
-                "--ffprobe",
-                "/nonexistent-ffprobe",
-                "--reference-text",
-                str(reference),
-                "--fail-on-gate",
-            ]
-        )
+        execute_run = bench.execute_run
+
+        def run_with_equal_timing(*args, **kwargs):
+            return replace(execute_run(*args, **kwargs), wall_seconds=1.0)
+
+        # Keep the real process/manifest checks, but don't let runner jitter
+        # decide whether two equivalent candidates clear the speed threshold.
+        with patch.object(bench, "execute_run", run_with_equal_timing):
+            gate_code, gate_summary = run_main(
+                [
+                    "--manifest",
+                    str(manifest_path),
+                    "--media-import",
+                    str(fake),
+                    "--ffprobe",
+                    "/nonexistent-ffprobe",
+                    "--reference-text",
+                    str(reference),
+                    "--fail-on-gate",
+                ]
+            )
         assert gate_summary is not None
         comparison = gate_summary["comparison"]
         fast_gate = comparison["candidates"]["fast"]["gates"]
