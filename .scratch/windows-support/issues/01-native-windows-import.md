@@ -4,13 +4,23 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** in-review (merged into integration; awaiting merge of ticket branch)
+**Status:** resolved
 
 - [x] Preserve and review the existing port on the integration branch.
 - [x] Verify wheel installation, CLI, corpus and manifest compatibility, native paths, and regressions.
 - [x] Record tested prerequisites and unsupported routes without claiming parity.
 
 ## Answer
+
+Integrated as merge commit `c3181db`. The acceptance checks draw on two distinct sets of evidence:
+
+- The existing [native PowerShell qualification](../../../scripts/MXL-WIN.md#native-route-checks)
+  records a fresh native venv install of the reviewed wheel, clean validation of imported video
+  and frame assets, and an inspect-to-resume run through a `file://` URI with spaces and Cyrillic.
+  The earlier native source suite recorded 274 passes and one documented upstream OCR skip.
+- The macOS checks below cover the ticket tip (`84f217b`), including the clean wheel smoke and 277
+  passing tests in the CI dependency set. Neither the ticket tip nor the merge was rerun on Windows.
+  These checks close ticket 01; they do not replace candidate qualification or release gates.
 
 Base confirmed: `ticket/windows-native` started at `7ca7a69` (the qualified port snapshot); no
 re-port was done. Verification ran on macOS (the only host available to this agent); the native
