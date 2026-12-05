@@ -20,6 +20,20 @@ python -m pip install pro-ledin-media-import
 media-import --help
 ```
 
+Install the skill itself, with every reference, into your agent's skill
+directory. Pass the directory your agent reads skills from:
+
+```bash
+media-import install-skill --dest ~/.agents/skills/media-import
+```
+
+The command copies `SKILL.md` and the whole `references/` directory and fails if
+any bundled link would not resolve, so a copy installed this way works outside
+the source checkout. Re-running it is safe: identical files are left alone, and
+locally edited files are reported instead of overwritten. Add `--force` only
+when you mean to replace those edits. If `media-import` is missing, install the
+package first, as above.
+
 On macOS, install the system video dependencies separately:
 
 ```bash
