@@ -156,6 +156,57 @@ not for `media-import`. Do not enable this route as an integrated profile.
   public WAV. FLEURS supports WER and timestamp sanity checks, not alignment
   accuracy or long-form meeting quality claims.
 
+## Vulkan experiment (full comparison pending)
+
+A separate experiment compares one pinned native `whisper.cpp` build's Vulkan
+route against the same executable's CPU negative control (`--no-gpu`). The
+[same-build experiment ticket](../.scratch/windows-vulkan-asr/issues/01-same-build-experiment.md)
+records diagnostic smoke results. The full 20-utterance FLEURS comparison is
+still pending and is the qualification gate. No integration, GPU default,
+profile change, or release follows from this experiment. The pinned build is
+v1.9.6, commit `96ec4d9823e9d0211944172da35f9f29134af990`.
+
+Both routes run the same weights and decode settings on the public FLEURS
+`clips/` directory from
+[Reproduce the public data](#reproduce-the-public-data-and-external-experiment).
+
+Offload proof is operation-level, from the pinned ggml-vulkan timestamp-query
+logger. A separate profiling phase sets `GGML_VK_PERF_LOGGER=1` and
+`GGML_VK_PERF_LOGGER_FREQUENCY=1`, and requires all of:
+
+- `whisper_backend_init_gpu: using Vulkan0 backend` and `use gpu    = 1`;
+- `Vulkan0` model buffers (`whisper_model_load:      Vulkan0 total size = ...`);
+- the selected `VulkanN` mapped to the expected physical AMD Radeon, from
+  `ggml_vulkan: N = <device> (<driver>) | ...`. Upstream logs that line at DEBUG
+  level, so if it is absent the adapter mapping fails closed;
+- a `Vulkan Timings:` block containing a real inference operation such as
+  `MUL_MAT ... us = ...` with nonzero time.
+
+Enumeration, backend selection, or a model upload alone is not offload proof.
+The same profiling environment on the same executable with `--no-gpu` must show
+`use gpu    = 0`, `CPU` buffers, no `VulkanN` backend selection, and no
+`Vulkan Timings:` operations.
+
+Timed runs then alternate device order for three warm repetitions per device on
+the same clips, with profiling variables removed. After each timed run the
+harness confirms the device route from INFO-level facts only
+(`use gpu`, `using VulkanN backend`, `VulkanN` buffers), so a silent CPU
+fallback fails the gate. If any `Vulkan Timings:` output appears in a timed run,
+instrumentation leaked and the gate fails closed. FLEURS clips are short, so a
+first-run Vulkan pipeline compile can dominate a single clip; that is a measured
+risk, not an offload claim.
+
+Report medians, ranges, and failed runs. The harness recommends full-import
+qualification only when Vulkan cuts median wall time by at least 20%, raises WER
+by no more than 2 percentage points, operation-level offload is proven, and the
+CPU control is clean. Otherwise it reports an exact blocker. It does not claim
+that every operation or 100% of inference ran on the GPU.
+
+`scripts/compare_vulkan_asr.py --help` lists the arguments;
+`scripts/test_compare_vulkan_asr.py` covers the logic with a fake engine that
+emits the exact pinned log formats, and no hardware. Run the self-tests before
+the experiment; the build and host procedure stay with the main session.
+
 See [raw numeric results and dependency versions](results/mxl-win-2026-12-04/)
 and [the benchmark runner](README.md) for a full-import measurement. Use
 `mxl_win_cpu_candidates.json` for the short model screen and

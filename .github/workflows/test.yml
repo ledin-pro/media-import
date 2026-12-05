@@ -138,15 +138,18 @@ jobs:
         run: uv run --python .venv --no-project python scripts/test_qualify_windows.py
       - name: Office qualification self-tests
         run: uv run --python .venv --no-project python scripts/test_qualify_office_windows.py
+      - name: Vulkan experiment harness self-tests
+        run: uv run --python .venv --no-project python scripts/test_compare_vulkan_asr.py
       - name: Harness tools compile and expose help
         run: |
           uv run --python .venv --no-project python -m py_compile \
             scripts/benchmark_asr.py scripts/qualify_windows.py \
             scripts/qualify_office_windows.py scripts/prepare_fleurs_ru.py \
-            scripts/compare_windows_engines.py
+            scripts/compare_windows_engines.py scripts/compare_vulkan_asr.py
           uv run --python .venv --no-project python scripts/benchmark_asr.py --help > /dev/null
           uv run --python .venv --no-project python scripts/qualify_windows.py --help > /dev/null
           uv run --python .venv --no-project python scripts/qualify_office_windows.py --help > /dev/null
+          uv run --python .venv --no-project python scripts/compare_vulkan_asr.py --help > /dev/null
 
   harness-windows:
     name: Verify harness imports on native Windows
@@ -168,9 +171,10 @@ jobs:
         run: uv venv --python 3.12
       - name: Compile and print help for every harness tool
         run: |
-          uv run --python .venv --no-project python -m py_compile scripts/benchmark_asr.py scripts/qualify_windows.py scripts/qualify_office_windows.py scripts/prepare_fleurs_ru.py scripts/compare_windows_engines.py
+          uv run --python .venv --no-project python -m py_compile scripts/benchmark_asr.py scripts/qualify_windows.py scripts/qualify_office_windows.py scripts/prepare_fleurs_ru.py scripts/compare_windows_engines.py scripts/compare_vulkan_asr.py
           uv run --python .venv --no-project python scripts/benchmark_asr.py --help > $null
           uv run --python .venv --no-project python scripts/qualify_windows.py --help > $null
           uv run --python .venv --no-project python scripts/qualify_office_windows.py --help > $null
           uv run --python .venv --no-project python scripts/prepare_fleurs_ru.py --help > $null
           uv run --python .venv --no-project python scripts/compare_windows_engines.py --help > $null
+          uv run --python .venv --no-project python scripts/compare_vulkan_asr.py --help > $null
