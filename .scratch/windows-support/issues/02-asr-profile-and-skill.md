@@ -76,6 +76,23 @@ uncertain-language fallback, no production profile saved) is recorded in
 `scripts/MXL-WIN.md` on the evidence branch; that report is ticket 03's and was
 not edited here.
 
+### Integration closure
+
+- Merged `ticket/windows-skill` (`210e066`) into `integration/windows-support`
+  with `--no-ff` at `d4ad454` (first parent `db9790a`).
+- Verified **300 passed** on macOS with CPython 3.12.13 and the test-only
+  dependency set from `.github/workflows/test.yml`, in a fresh temporary venv
+  (`python -m pytest -q --no-header`). This includes the clean wheel install and
+  temporary profile discovery, save/reuse, and explicit override tests. The
+  existing Python 3.14 project venv run gave 299 passed and one failure at the
+  `torch`-absent assertion; the supported CI-style environment passed it.
+- `uv build` built the sdist and a wheel from it. Both contained `SKILL.md` and
+  all nine references, byte-for-byte identical to the checkout. The wheel test
+  verified that the installed CLI resolves its bundle from `site-packages` and
+  that every relative link in the temporary installation resolves.
+- No live agent skill install or production ASR profile was modified, and no
+  Windows runtime was re-run for this merge.
+
 ### Scope note
 
-`scripts/` was not touched (ticket 03). No PyPI publish, PR, or release.
+`scripts/` was not touched (ticket 03). No push, PyPI publish, PR, or release.
