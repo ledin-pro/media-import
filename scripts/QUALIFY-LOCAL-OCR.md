@@ -42,6 +42,12 @@ Docling's own scene-change sampler. Every sampled frame is OCR'd with the local
 phrases of the scene its timestamp falls into. A repeat pass must reproduce the
 same frame-text signature.
 
+This is a separate frame OCR check, not an end-to-end video import with
+`media-import --frame-mode text`. The video stages do not validate imported
+Markdown or exercise `media-import --resume`; repeat compares the signatures
+of two separately sampled and OCR'd passes. End-to-end video import needs its
+own verification.
+
 Audio is the supplied `--public-wav` (so a later real-ASR run is possible) or
 locally synthesized speech (Windows `System.Speech`, macOS `say`, or `espeak`).
 If no TTS engine exists the helper records `synthetic_tone` and never claims
