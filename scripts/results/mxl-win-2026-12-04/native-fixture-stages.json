@@ -1,0 +1,893 @@
+{
+  "source": "synthetic Windows fixture run before optional dependencies and public HTTPS reruns",
+  "routes": [
+    {
+      "route": "file_uri",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 8.059,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.386,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.392,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.429,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.372,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "document",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 7.959,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.382,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.369,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.42,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.364,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "vtt",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.447,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.388,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.39,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.477,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.409,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "ebook",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 7.546,
+          "checks": {
+            "archive_child": true,
+            "ebook_route": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.445,
+          "checks": {
+            "dry_run_flag": true,
+            "ebook_image_policy": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.414,
+          "checks": {
+            "ebook_image_policy": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.445,
+          "checks": {
+            "archive_child": true,
+            "ebook_route": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.404,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "archive",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 8.989,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.431,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.42,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.465,
+          "checks": {
+            "archive_child": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.407,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "image",
+      "status": "fail",
+      "stages": {
+        "confirmed": {
+          "status": "fail",
+          "exit_code": 2,
+          "wall_seconds": 0.715,
+          "checks": {
+            "archive_child": true,
+            "item_complete": false,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": false,
+            "ocr_route": false,
+            "output_body": false,
+            "output_frontmatter": false,
+            "output_hash": false,
+            "output_present": false,
+            "validation_not_failed": false
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.38,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.414,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "skipped",
+          "exit_code": null,
+          "wall_seconds": 0.0,
+          "checks": {}
+        },
+        "validate": {
+          "status": "fail",
+          "exit_code": 2,
+          "wall_seconds": 0.388,
+          "checks": {
+            "json_valid": true,
+            "no_errors": false,
+            "status_ok": false
+          }
+        }
+      }
+    },
+    {
+      "route": "pdf",
+      "status": "fail",
+      "stages": {
+        "confirmed": {
+          "status": "fail",
+          "exit_code": 2,
+          "wall_seconds": 0.712,
+          "checks": {
+            "archive_child": true,
+            "item_complete": false,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": false,
+            "ocr_route": false,
+            "output_body": false,
+            "output_frontmatter": false,
+            "output_hash": false,
+            "output_present": false,
+            "validation_not_failed": false
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.425,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "pdf_unlocked": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.428,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "pdf_unlocked": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "skipped",
+          "exit_code": null,
+          "wall_seconds": 0.0,
+          "checks": {}
+        },
+        "validate": {
+          "status": "fail",
+          "exit_code": 2,
+          "wall_seconds": 0.385,
+          "checks": {
+            "json_valid": true,
+            "no_errors": false,
+            "status_ok": false
+          }
+        }
+      }
+    },
+    {
+      "route": "legacy_office",
+      "status": "blocked",
+      "stages": {
+        "confirmed": {
+          "status": "skipped",
+          "exit_code": null,
+          "wall_seconds": 0.0,
+          "checks": {}
+        },
+        "dry-run": {
+          "status": "skipped",
+          "exit_code": null,
+          "wall_seconds": 0.0,
+          "checks": {}
+        },
+        "inspect": {
+          "status": "blocked",
+          "exit_code": 3,
+          "wall_seconds": 0.421,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": false,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "skipped",
+          "exit_code": null,
+          "wall_seconds": 0.0,
+          "checks": {}
+        },
+        "validate": {
+          "status": "skipped",
+          "exit_code": null,
+          "wall_seconds": 0.0,
+          "checks": {}
+        }
+      }
+    },
+    {
+      "route": "http",
+      "status": "fail",
+      "stages": {
+        "confirmed": {
+          "status": "fail",
+          "exit_code": 2,
+          "wall_seconds": 9.946,
+          "checks": {
+            "archive_child": true,
+            "asr_device": true,
+            "asr_model": true,
+            "asr_provider": false,
+            "item_complete": false,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_events": false,
+            "media_transcript": false,
+            "no_failed_items": false,
+            "output_body": false,
+            "output_frontmatter": false,
+            "output_hash": false,
+            "output_present": false,
+            "validation_not_failed": false
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.41,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.415,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "skipped",
+          "exit_code": null,
+          "wall_seconds": 0.0,
+          "checks": {}
+        },
+        "validate": {
+          "status": "fail",
+          "exit_code": 2,
+          "wall_seconds": 0.413,
+          "checks": {
+            "json_valid": true,
+            "no_errors": false,
+            "status_ok": false
+          }
+        }
+      }
+    },
+    {
+      "route": "audio",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 11.755,
+          "checks": {
+            "archive_child": true,
+            "asr_device": true,
+            "asr_model": true,
+            "asr_provider": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_events": true,
+            "media_transcript": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.374,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.427,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.435,
+          "checks": {
+            "archive_child": true,
+            "asr_device": true,
+            "asr_model": true,
+            "asr_provider": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_events": true,
+            "media_transcript": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.367,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "video",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 12.33,
+          "checks": {
+            "archive_child": true,
+            "asr_device": true,
+            "asr_model": true,
+            "asr_provider": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_events": true,
+            "media_transcript": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.39,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.397,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.479,
+          "checks": {
+            "archive_child": true,
+            "asr_device": true,
+            "asr_model": true,
+            "asr_provider": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_events": true,
+            "media_transcript": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "wall_seconds": 0.423,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    }
+  ]
+}

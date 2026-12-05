@@ -1,0 +1,383 @@
+{
+  "candidates": [
+    {
+      "args": [
+        "--transcription-provider",
+        "gigaam",
+        "--language",
+        "ru"
+      ],
+      "env": {
+        "MEDIA_IMPORT_DOCLING_DEVICE": "cpu"
+      },
+      "failed_run_count": 0,
+      "first_run": {
+        "checks": {
+          "event_timestamps": true,
+          "exit_zero": true,
+          "manifest_present": true,
+          "manifest_schema": true,
+          "manifest_timestamps": true,
+          "media_item_complete": true,
+          "output_frontmatter": true,
+          "output_present": true,
+          "transcript_nonempty": true
+        },
+        "exit_code": 0,
+        "failure_reasons": [],
+        "media_minutes_per_minute": 2.131,
+        "media_seconds": 164.7,
+        "model_cache": "shared",
+        "run": 1,
+        "status": "ok",
+        "timed_events": 9,
+        "timed_out": false,
+        "timeout_cleanup": null,
+        "transcript_chars": 2921,
+        "transcript_words": 294,
+        "valid": true,
+        "wall_seconds": 77.274,
+        "wall_seconds_per_media_minute": 28.151,
+        "wer": 0.050505,
+        "wer_percent": 5.051
+      },
+      "name": "gigaam-v3-rnnt-cpu",
+      "run_count": 1,
+      "runs": [
+        {
+          "checks": {
+            "event_timestamps": true,
+            "exit_zero": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_item_complete": true,
+            "output_frontmatter": true,
+            "output_present": true,
+            "transcript_nonempty": true
+          },
+          "exit_code": 0,
+          "failure_reasons": [],
+          "media_minutes_per_minute": 2.131,
+          "media_seconds": 164.7,
+          "model_cache": "shared",
+          "run": 1,
+          "status": "ok",
+          "timed_events": 9,
+          "timed_out": false,
+          "timeout_cleanup": null,
+          "transcript_chars": 2921,
+          "transcript_words": 294,
+          "valid": true,
+          "wall_seconds": 77.274,
+          "wall_seconds_per_media_minute": 28.151,
+          "wer": 0.050505,
+          "wer_percent": 5.051
+        }
+      ],
+      "steady_state": {
+        "excludes_first_run": false,
+        "media_minutes_per_minute": {
+          "count": 1,
+          "max": 2.131,
+          "median": 2.131,
+          "min": 2.131
+        },
+        "run_count": 1,
+        "transcript_words": {
+          "count": 1,
+          "max": 294.0,
+          "median": 294.0,
+          "min": 294.0
+        },
+        "wall_seconds": {
+          "count": 1,
+          "max": 77.274,
+          "median": 77.274,
+          "min": 77.274
+        },
+        "wer_percent": {
+          "count": 1,
+          "max": 5.051,
+          "median": 5.051,
+          "min": 5.051
+        }
+      },
+      "valid_run_count": 1
+    },
+    {
+      "args": [
+        "--transcription-provider",
+        "docling-native",
+        "--language",
+        "ru"
+      ],
+      "env": {
+        "MEDIA_IMPORT_DOCLING_DEVICE": "cpu",
+        "MEDIA_IMPORT_TRANSCRIPTION_MODEL": "whisper_small"
+      },
+      "failed_run_count": 0,
+      "first_run": {
+        "checks": {
+          "event_timestamps": true,
+          "exit_zero": true,
+          "manifest_present": true,
+          "manifest_schema": true,
+          "manifest_timestamps": true,
+          "media_item_complete": true,
+          "output_frontmatter": true,
+          "output_present": true,
+          "transcript_nonempty": true
+        },
+        "exit_code": 0,
+        "failure_reasons": [],
+        "media_minutes_per_minute": 1.736,
+        "media_seconds": 164.7,
+        "model_cache": "shared",
+        "run": 1,
+        "status": "ok",
+        "timed_events": 31,
+        "timed_out": false,
+        "timeout_cleanup": null,
+        "transcript_chars": 2947,
+        "transcript_words": 294,
+        "valid": true,
+        "wall_seconds": 94.879,
+        "wall_seconds_per_media_minute": 34.564,
+        "wer": 0.111111,
+        "wer_percent": 11.111
+      },
+      "name": "whisper-small-cpu",
+      "run_count": 1,
+      "runs": [
+        {
+          "checks": {
+            "event_timestamps": true,
+            "exit_zero": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_item_complete": true,
+            "output_frontmatter": true,
+            "output_present": true,
+            "transcript_nonempty": true
+          },
+          "exit_code": 0,
+          "failure_reasons": [],
+          "media_minutes_per_minute": 1.736,
+          "media_seconds": 164.7,
+          "model_cache": "shared",
+          "run": 1,
+          "status": "ok",
+          "timed_events": 31,
+          "timed_out": false,
+          "timeout_cleanup": null,
+          "transcript_chars": 2947,
+          "transcript_words": 294,
+          "valid": true,
+          "wall_seconds": 94.879,
+          "wall_seconds_per_media_minute": 34.564,
+          "wer": 0.111111,
+          "wer_percent": 11.111
+        }
+      ],
+      "steady_state": {
+        "excludes_first_run": false,
+        "media_minutes_per_minute": {
+          "count": 1,
+          "max": 1.736,
+          "median": 1.736,
+          "min": 1.736
+        },
+        "run_count": 1,
+        "transcript_words": {
+          "count": 1,
+          "max": 294.0,
+          "median": 294.0,
+          "min": 294.0
+        },
+        "wall_seconds": {
+          "count": 1,
+          "max": 94.879,
+          "median": 94.879,
+          "min": 94.879
+        },
+        "wer_percent": {
+          "count": 1,
+          "max": 11.111,
+          "median": 11.111,
+          "min": 11.111
+        }
+      },
+      "valid_run_count": 1
+    },
+    {
+      "args": [
+        "--transcription-provider",
+        "docling-native",
+        "--language",
+        "ru"
+      ],
+      "env": {
+        "MEDIA_IMPORT_DOCLING_DEVICE": "cpu",
+        "MEDIA_IMPORT_TRANSCRIPTION_MODEL": "whisper_turbo"
+      },
+      "failed_run_count": 0,
+      "first_run": {
+        "checks": {
+          "event_timestamps": true,
+          "exit_zero": true,
+          "manifest_present": true,
+          "manifest_schema": true,
+          "manifest_timestamps": true,
+          "media_item_complete": true,
+          "output_frontmatter": true,
+          "output_present": true,
+          "transcript_nonempty": true
+        },
+        "exit_code": 0,
+        "failure_reasons": [],
+        "media_minutes_per_minute": 0.71,
+        "media_seconds": 164.7,
+        "model_cache": "shared",
+        "run": 1,
+        "status": "ok",
+        "timed_events": 27,
+        "timed_out": false,
+        "timeout_cleanup": null,
+        "transcript_chars": 2853,
+        "transcript_words": 281,
+        "valid": true,
+        "wall_seconds": 231.899,
+        "wall_seconds_per_media_minute": 84.481,
+        "wer": 0.084175,
+        "wer_percent": 8.418
+      },
+      "name": "whisper-turbo-cpu",
+      "run_count": 1,
+      "runs": [
+        {
+          "checks": {
+            "event_timestamps": true,
+            "exit_zero": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "media_item_complete": true,
+            "output_frontmatter": true,
+            "output_present": true,
+            "transcript_nonempty": true
+          },
+          "exit_code": 0,
+          "failure_reasons": [],
+          "media_minutes_per_minute": 0.71,
+          "media_seconds": 164.7,
+          "model_cache": "shared",
+          "run": 1,
+          "status": "ok",
+          "timed_events": 27,
+          "timed_out": false,
+          "timeout_cleanup": null,
+          "transcript_chars": 2853,
+          "transcript_words": 281,
+          "valid": true,
+          "wall_seconds": 231.899,
+          "wall_seconds_per_media_minute": 84.481,
+          "wer": 0.084175,
+          "wer_percent": 8.418
+        }
+      ],
+      "steady_state": {
+        "excludes_first_run": false,
+        "media_minutes_per_minute": {
+          "count": 1,
+          "max": 0.71,
+          "median": 0.71,
+          "min": 0.71
+        },
+        "run_count": 1,
+        "transcript_words": {
+          "count": 1,
+          "max": 281.0,
+          "median": 281.0,
+          "min": 281.0
+        },
+        "wall_seconds": {
+          "count": 1,
+          "max": 231.899,
+          "median": 231.899,
+          "min": 231.899
+        },
+        "wer_percent": {
+          "count": 1,
+          "max": 8.418,
+          "median": 8.418,
+          "min": 8.418
+        }
+      },
+      "valid_run_count": 1
+    }
+  ],
+  "cold_model_cache": false,
+  "comparison": {
+    "baseline": "gigaam-v3-rnnt-cpu",
+    "baseline_median_wall_seconds": 77.274,
+    "baseline_median_wer_percent": 5.051,
+    "candidates": {
+      "whisper-small-cpu": {
+        "gates": {
+          "complete": null,
+          "overall_pass": null,
+          "repetitions_ok": false,
+          "smoke_only": true,
+          "wall_ok": null,
+          "wer_ok": null
+        },
+        "wall_reduction_pct": -22.783,
+        "wer_degradation_pp": 6.06
+      },
+      "whisper-turbo-cpu": {
+        "gates": {
+          "complete": null,
+          "overall_pass": null,
+          "repetitions_ok": false,
+          "smoke_only": true,
+          "wall_ok": null,
+          "wer_ok": null
+        },
+        "wall_reduction_pct": -200.1,
+        "wer_degradation_pp": 3.367
+      }
+    },
+    "max_wer_degradation_pp": 2.0,
+    "min_wall_reduction_pct": 20.0,
+    "reference_used": true,
+    "required_repetitions": 3
+  },
+  "device_verified": false,
+  "gates": {
+    "max_wer_degradation_pp": 2.0,
+    "min_wall_reduction_pct": 20.0,
+    "reference_used": true,
+    "required_repetitions": 3
+  },
+  "generated_at": "2026-12-04T13:41:31.160225+00:00",
+  "media_seconds": 164.7,
+  "media_seconds_source": "ffprobe",
+  "model_download_allowed_for_cold_run": false,
+  "offline_steady_runs": true,
+  "reference": {
+    "kind": "text",
+    "used": true,
+    "words": 297
+  },
+  "repetitions_requested": 1,
+  "script": "benchmark_asr",
+  "script_api_calls": 0,
+  "script_version": "1.0.0",
+  "smoke": true,
+  "timeout_seconds": 360.0,
+  "warnings": [
+    "smoke mode uses one run per candidate; gates are not claimed"
+  ]
+}

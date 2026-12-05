@@ -109,3 +109,56 @@ jobs:
             exit 1
           fi
           grep -iE "^(whisper-s2t-reborn)==" windows-requirements.txt
+
+  harness:
+    name: Benchmark/qualification harness self-tests
+    # These tools are stdlib-only and model-free. The self-tests drive a fake
+    # `media-import` executable, so they need a POSIX host (macOS/Linux) and no
+    # GPU, network, models, or private media.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Create environment
+        run: uv venv --python ${{ matrix.python }}
+      - name: Benchmark harness self-tests
+        run: uv run --python .venv --no-project python scripts/test_benchmark_asr.py
+      - name: Qualification harness self-tests
+        run: uv run --python .venv --no-project python scripts/test_qualify_windows.py
+      - name: Harness tools compile and expose help
+        run: |
+          uv run --python .venv --no-project python -m py_compile \
+            scripts/benchmark_asr.py scripts/qualify_windows.py \
+            scripts/prepare_fleurs_ru.py scripts/compare_windows_engines.py
+          uv run --python .venv --no-project python scripts/benchmark_asr.py --help > /dev/null
+          uv run --python .venv --no-project python scripts/qualify_windows.py --help > /dev/null
+
+  harness-windows:
+    name: Verify harness imports on native Windows
+    # The self-tests need a POSIX fake executable, so on Windows we only prove
+    # the tools import under native Python and expose their CLI. The committed
+    # public results prove the tools ran end to end on the reference host; a
+    # full re-run needs that host's hardware, models, and FFmpeg (see
+    # scripts/MXL-WIN.md) and is a manual, separately reproduced measurement.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Create environment
+        run: uv venv --python 3.12
+      - name: Import the harness tools and show help
+        run: |
+          uv run --python .venv --no-project python -c "import importlib.util as u; s=u.spec_from_file_location('b','scripts/benchmark_asr.py'); m=u.module_from_spec(s); s.loader.exec_module(m); print('benchmark import ok')"
+          uv run --python .venv --no-project python -c "import importlib.util as u; s=u.spec_from_file_location('q','scripts/qualify_windows.py'); m=u.module_from_spec(s); s.loader.exec_module(m); print('qualify import ok')"
+          uv run --python .venv --no-project python scripts/benchmark_asr.py --help > $null
+          uv run --python .venv --no-project python scripts/qualify_windows.py --help > $null
+
