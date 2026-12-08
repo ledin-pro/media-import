@@ -265,12 +265,67 @@ policy changes:
 python scripts/test_qualify_windows.py
 ```
 
-Both suites need a POSIX host because their fake `media-import` is an executable
-script. CI runs them on Linux and macOS (`.github/workflows/test.yml`,
-`harness` job) and separately checks that both tools import and print help under
-native Windows (`harness-windows` job). A full timed run needs the reference
-host's hardware, models, and FFmpeg; it is a manual, separately reproduced
-measurement, not a CI gate.
+`scripts/qualify_office_windows.py` is the modern Office companion
+(DOCX/XLSX/PPTX through Docling). It generates small, reproducible Office
+fixtures with unique text markers, headings, a bullet list, a table and one
+managed PNG image, then checks `inspect`, dry run, confirmed import, validation
+and resume evidence in the manifest and Markdown. `soffice`/`libreoffice` are
+removed from the child `PATH`, so a passing route proves there is no LibreOffice
+prerequisite, and a non-`docling` conversion route fails the claim. Its
+self-tests use the same fake-executable pattern:
+
+```bash
+python scripts/test_qualify_office_windows.py
+```
+
+The Office self-tests need `python-docx`, `python-pptx` and `openpyxl` only to
+generate fixtures; without them the fixture-dependent checks skip and the
+standard-library evidence checks still run.
+
+`scripts/qualify_legacy_office_windows.py` qualifies legacy Office (DOC, XLS,
+PPT). Legacy import has one external prerequisite — a working `soffice` — so the
+helper builds small synthetic `.docx`/`.xlsx`/`.pptx` sources, converts them to
+genuine binary `.doc`/`.xls`/`.ppt` fixtures with the LibreOffice already on the
+machine, and only then runs the five stages. Every conversion uses a throwaway
+profile (`-env:UserInstallation=…`) with `--headless`, so the default LibreOffice
+profile and file associations are left untouched; the summary records whether
+the default profile was created. It never installs anything.
+
+Before a route runs, each fixture is checked with a standard-library Compound
+File Binary scanner: it must be a real container, must contain the expected
+module stream (`WordDocument`, `Workbook`, `PowerPoint Document`) and must not
+contain a macro or embedded-object storage. The stages then verify
+fixture-specific text, headings, a bullet list, a table, Russian text, clean
+validation and an unchanged resume in the manifest and Markdown.
+
+To qualify another host without generating fixtures there, emit them once and
+copy the directory:
+
+```bash
+# On a machine with LibreOffice (genuine binaries, macro-free, reproducible):
+python scripts/qualify_legacy_office_windows.py --emit-fixtures ./legacy-fixtures
+# Then anywhere the fixtures are present:
+python scripts/qualify_legacy_office_windows.py \
+  --media-import media-import --fixtures-dir ./legacy-fixtures --run-root ./run
+```
+
+`--emit-fixtures` writes `fixtures.json` (sizes, SHA-256, module stream,
+macro-free flag, LibreOffice version). Binaries are not committed; copy the
+directory as-is. Fixture generation is the only step that needs `python-docx`,
+`python-pptx` and `openpyxl`.
+
+Run the legacy Office self-tests without LibreOffice:
+
+```bash
+python scripts/test_qualify_legacy_office_windows.py
+```
+
+The self-test suites use a POSIX fake `media-import` executable. CI runs
+these suites on Linux and macOS (`harness`) and checks that the tools compile and
+print help on native Windows (`harness-windows`). See the
+[0.4.0 native Modern Office results](MXL-WIN.md#modern-office-qualification-on-media-import-040)
+for the separate end-to-end Windows run. A full timed ASR run uses the reference
+host's hardware, models, and FFmpeg and runs outside CI.
 
 ## Evidence in this repository
 

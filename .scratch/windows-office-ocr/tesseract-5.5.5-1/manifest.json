@@ -1,0 +1,1627 @@
+{
+ "schema": "media-import/windows-tesseract-staging-manifest/v1",
+ "generated": "2026-12-05",
+ "purpose": "Verified portable Tesseract 5.5.5 staging closure for approved Windows OCR qualification. The helper downloads only these official MSYS2 UCRT64 package files into an isolated directory. No pacman, no package install scripts, no registry writes, no system PATH changes.",
+ "source": {
+  "repo": "https://repo.msys2.org/mingw/ucrt64/",
+  "index": {
+   "filename": "ucrt64.db",
+   "url": "https://repo.msys2.org/mingw/ucrt64/ucrt64.db",
+   "sha256": "3297dc5b09efe8fd3d8311c937a4fed6cedbd3f5c2020c9b2f64f10835d49899",
+   "bytes": 596968,
+   "last_modified_utc": "2026-12-04T20:58:46Z",
+   "signature_url": "https://repo.msys2.org/mingw/ucrt64/ucrt64.db.sig",
+   "signature_sha256": "c4ac8f03b3f09f10b1e7deae391631b18a4ed16fc405b298511bc10e11efe17b",
+   "signing_key": "5F944B027F7FE2091985AA2EFA11531AA0AA7F57",
+   "signing_uid": "Christoph Reiter (MSYS2 development key) <reiter.christoph@gmail.com>",
+   "signature_check": "gpg --verify ucrt64.db.sig ucrt64.db: Good signature; key imported from the signed msys2-keyring package"
+  },
+  "keyring": {
+   "filename": "msys2-keyring-1~20261203-1-any.pkg.tar.zst",
+   "url": "https://repo.msys2.org/msys/x86_64/msys2-keyring-1~20261203-1-any.pkg.tar.zst",
+   "sha256": "6a06d25ea320bb9626aec103f63383c975e12434b56f3846cc88f665a3cac431",
+   "keyfile": "usr/share/pacman/keyrings/msys2.gpg"
+  },
+  "files_index": {
+   "filename": "ucrt64.files",
+   "url": "https://repo.msys2.org/mingw/ucrt64/ucrt64.files",
+   "sha256": "3e1c19c7058500525efb5c9156c535b2b328dd4c5fe356bf0747543e2d49c09f",
+   "used_for": "runtime DLL ownership cross-check only"
+  }
+ },
+ "pins": {
+  "engine": "5.5.5-1",
+  "langs": "4.1.0-3"
+ },
+ "totals": {
+  "packages": 50,
+  "download_bytes": 70535231,
+  "staged_files": 135,
+  "staged_bytes": 50523019
+ },
+ "layout": {
+  "bin/": "tesseract.exe, libtesseract-5.5.dll and every transitive dependency DLL",
+  "share/tessdata/": "eng/rus/osd traineddata plus configs/ and tessconfigs/"
+ },
+ "runtime_dlls": [
+  "libLerc.dll",
+  "libarchive-13.dll",
+  "libb2-1.dll",
+  "libbrotlicommon.dll",
+  "libbrotlidec.dll",
+  "libbz2-1.dll",
+  "libcrypto-4-x64.dll",
+  "libcurl-4.dll",
+  "libdeflate.dll",
+  "libgcc_s_seh-1.dll",
+  "libgif-7.dll",
+  "libgomp-1.dll",
+  "libiconv-2.dll",
+  "libidn2-0.dll",
+  "libintl-8.dll",
+  "libjbig-0.dll",
+  "libjpeg-8.dll",
+  "libleptonica-6.dll",
+  "liblz4.dll",
+  "liblzma-5.dll",
+  "libnghttp2-14.dll",
+  "libnghttp3-9.dll",
+  "libngtcp2-16.dll",
+  "libngtcp2_crypto_ossl-0.dll",
+  "libopenjp2-7.dll",
+  "libpng16-16.dll",
+  "libpsl-5.dll",
+  "libsharpyuv-0.dll",
+  "libssh2-1.dll",
+  "libssl-4-x64.dll",
+  "libstdc++-6.dll",
+  "libtesseract-5.5.dll",
+  "libtiff-6.dll",
+  "libunistring-5.dll",
+  "libwebp-7.dll",
+  "libwebpmux-3.dll",
+  "libwinpthread-1.dll",
+  "libz-1.dll",
+  "libzstd.dll",
+  "zlib1.dll"
+ ],
+ "packages": [
+  {
+   "name": "mingw-w64-ucrt-x86_64-tesseract-data-eng",
+   "version": "4.1.0-3",
+   "filename": "mingw-w64-ucrt-x86_64-tesseract-data-eng-4.1.0-3-any.pkg.tar.zst",
+   "sha256": "543111e842aeebe248839902945b3883f9bf79b58787a1696d6ac211c13f7029",
+   "bytes": 1815579,
+   "root": true,
+   "role": "language data eng 4.1.0-3 (root)",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/share/tessdata/eng.traineddata",
+     "dest": "share/tessdata/eng.traineddata",
+     "bytes": 4113088,
+     "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-tesseract-data-rus",
+   "version": "4.1.0-3",
+   "filename": "mingw-w64-ucrt-x86_64-tesseract-data-rus-4.1.0-3-any.pkg.tar.zst",
+   "sha256": "6b87b33c6a35f7a140f90fafac23d779e2269008c6d46a6d26ea4201ce1737c0",
+   "bytes": 1452622,
+   "root": true,
+   "role": "language data rus 4.1.0-3 (root)",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/share/tessdata/rus.traineddata",
+     "dest": "share/tessdata/rus.traineddata",
+     "bytes": 3861738,
+     "sha256": "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-tesseract-ocr",
+   "version": "5.5.5-1",
+   "filename": "mingw-w64-ucrt-x86_64-tesseract-ocr-5.5.5-1-any.pkg.tar.zst",
+   "sha256": "154046dd8196e0ce437d946d27d2b428f2edd87c5fcaca53dd5ce9fb6dde0927",
+   "bytes": 6614850,
+   "root": true,
+   "role": "engine 5.5.5-1 (root)",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs",
+    "mingw-w64-ucrt-x86_64-curl",
+    "mingw-w64-ucrt-x86_64-icu",
+    "mingw-w64-ucrt-x86_64-leptonica",
+    "mingw-w64-ucrt-x86_64-libarchive",
+    "mingw-w64-ucrt-x86_64-omp"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libtesseract-5.5.dll",
+     "dest": "bin/libtesseract-5.5.dll",
+     "bytes": 4449788,
+     "sha256": "86f00506bad405fc9ce62b3d873a36357ce4b8399188f871f830f9300c845873"
+    },
+    {
+     "member": "ucrt64/bin/tesseract.exe",
+     "dest": "bin/tesseract.exe",
+     "bytes": 85412,
+     "sha256": "12560e147db559c13264607fed70595449dc81bd3b8b29850fbb7c538ddae629"
+    },
+    {
+     "member": "ucrt64/share/licenses/tesseract-ocr/LICENSE",
+     "dest": "share/licenses/tesseract-ocr/LICENSE",
+     "bytes": 11358,
+     "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/alto",
+     "dest": "share/tessdata/configs/alto",
+     "bytes": 23,
+     "sha256": "23a038ff290c7471a1a8aa4b5d23e310b0bf49f718480dad6b619a7d06eca330"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/ambigs.train",
+     "dest": "share/tessdata/configs/ambigs.train",
+     "bytes": 146,
+     "sha256": "717e534fd4330ed3f9bdb006f0465aa2633cca866786a8f8d469dbd4b01c10c2"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/api_config",
+     "dest": "share/tessdata/configs/api_config",
+     "bytes": 26,
+     "sha256": "2929bc0f1d2ba77f28cfc230f7b835b2b54038c0f9d2e8e4c5ada43803c999fd"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/bazaar",
+     "dest": "share/tessdata/configs/bazaar",
+     "bytes": 113,
+     "sha256": "8ed339ba12c0b0dd7298d5cdad5485aaaf075f244b6bbd81bc68cdc62e51414b"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/bigram",
+     "dest": "share/tessdata/configs/bigram",
+     "bytes": 129,
+     "sha256": "65e6583abc617a34d4091285181f2493d312c296a85629ac3c092d3b93b6e554"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/box.train",
+     "dest": "share/tessdata/configs/box.train",
+     "bytes": 311,
+     "sha256": "a421355e3488bf3fdfc14a1bdcca08c6f6414ec92c53f0eea22317c868c1a623"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/box.train.stderr",
+     "dest": "share/tessdata/configs/box.train.stderr",
+     "bytes": 311,
+     "sha256": "3e62cd37d2383abf0c6dfa5ba39fd1187fcff6856c4f4f27ea1554cb4c1874d2"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/digits",
+     "dest": "share/tessdata/configs/digits",
+     "bytes": 37,
+     "sha256": "e757d95bb1e51444860ea10d7f2c8bb8a0c9c4ccc58a0e8c67e8dc2933a56e2e"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/get.images",
+     "dest": "share/tessdata/configs/get.images",
+     "bytes": 24,
+     "sha256": "28c774c157a2f48d835a1d58f5a35dd70106c136e176572ee43bbf46f3d65c92"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/hocr",
+     "dest": "share/tessdata/configs/hocr",
+     "bytes": 40,
+     "sha256": "d6a7ec7c5143317a59fce2393054f6b7a8261824b934e7426fdd24febc929ad6"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/inter",
+     "dest": "share/tessdata/configs/inter",
+     "bytes": 59,
+     "sha256": "46303bf83668e446f4966d1ebf7418ad9f0c5e08836bc59d98cae3bbfc3aee9d"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/kannada",
+     "dest": "share/tessdata/configs/kannada",
+     "bytes": 101,
+     "sha256": "7d34fec99283142a3a22d157dc5cc8824b93ee923e576e6bfd1b026039c2e8f0"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/linebox",
+     "dest": "share/tessdata/configs/linebox",
+     "bytes": 70,
+     "sha256": "eb0279527b009a53432a9e1dde85bf42814901393546bc365bb61837f83355c9"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/logfile",
+     "dest": "share/tessdata/configs/logfile",
+     "bytes": 25,
+     "sha256": "5eed5e41e5fbbf0862836c0e4cda7821f8e08441645858ec6821ab41d926e195"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/lstm.train",
+     "dest": "share/tessdata/configs/lstm.train",
+     "bytes": 282,
+     "sha256": "3d1f8e5ab4e41467fdd938dc4d266eea081b477f8d74ab6b198dd1d854b5301c"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/lstmbox",
+     "dest": "share/tessdata/configs/lstmbox",
+     "bytes": 26,
+     "sha256": "61255d1b7c9df76b673ff43d2d91cda7f4c3c2e7d7f0643a71b212739833017e"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/lstmdebug",
+     "dest": "share/tessdata/configs/lstmdebug",
+     "bytes": 98,
+     "sha256": "62d40d7a7d80315e10cdca2561d2ddf2981f53dfdbd567513b04d36f3add7f4e"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/makebox",
+     "dest": "share/tessdata/configs/makebox",
+     "bytes": 26,
+     "sha256": "a8fe20a2bc9ff1e9e8ed06d56845336c978627b8e965600abd63f1f412c18ffe"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/page",
+     "dest": "share/tessdata/configs/page",
+     "bytes": 67,
+     "sha256": "6e4b43f27a77124e66c87fce8de518ff81e918d3cc36fe71a3d01179c1856a07"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/pdf",
+     "dest": "share/tessdata/configs/pdf",
+     "bytes": 22,
+     "sha256": "54d56e81dfefe289b0d2e4c7bc9bbe662711f5b8255c128b73bcd66efb6bba1a"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/quiet",
+     "dest": "share/tessdata/configs/quiet",
+     "bytes": 21,
+     "sha256": "8a93fad8251f61b5f17b8628203a0e068c71e0907cd63012ab22afb7b560fce3"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/rebox",
+     "dest": "share/tessdata/configs/rebox",
+     "bytes": 65,
+     "sha256": "73ca35d7d71084fb88e2eb9a5c53ad91682754b3aecb918dece7591ec22a0b26"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/strokewidth",
+     "dest": "share/tessdata/configs/strokewidth",
+     "bytes": 377,
+     "sha256": "ffb140aadd3e26d0d9b3b355d592b50cff8b2c3ce0394b4a6de4fabc1c0942c9"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/tsv",
+     "dest": "share/tessdata/configs/tsv",
+     "bytes": 22,
+     "sha256": "59d079bb75d8b3d7c839a3564580cb559e362c93a9d70f234e421c0c3e767e04"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/txt",
+     "dest": "share/tessdata/configs/txt",
+     "bytes": 166,
+     "sha256": "9bcbdbe285fd3a024be563cb237751ceb3435d86610e231f08894023321af5d7"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/unlv",
+     "dest": "share/tessdata/configs/unlv",
+     "bytes": 45,
+     "sha256": "1b02e7801de71f0757a26ba6d749e9182a0d9971929966bebb67f99db8733f40"
+    },
+    {
+     "member": "ucrt64/share/tessdata/configs/wordstrbox",
+     "dest": "share/tessdata/configs/wordstrbox",
+     "bytes": 29,
+     "sha256": "9d1787cdce085ad36dc9d6ba6b2702ac262beaf06a0bb4a0b84355f6458261e5"
+    },
+    {
+     "member": "ucrt64/share/tessdata/osd.traineddata",
+     "dest": "share/tessdata/osd.traineddata",
+     "bytes": 10562727,
+     "sha256": "9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff"
+    },
+    {
+     "member": "ucrt64/share/tessdata/tessconfigs/batch",
+     "dest": "share/tessdata/tessconfigs/batch",
+     "bytes": 49,
+     "sha256": "d91107c3a8c1c311b00c64aee56cbce4d48894c6e5762165f1ec7871c7b7bf4e"
+    },
+    {
+     "member": "ucrt64/share/tessdata/tessconfigs/batch.nochop",
+     "dest": "share/tessdata/tessconfigs/batch.nochop",
+     "bytes": 37,
+     "sha256": "5acabb534cfd4fd8fe111c854955e1ffa9390619ef43775b1a5fbaf5283f68bb"
+    },
+    {
+     "member": "ucrt64/share/tessdata/tessconfigs/matdemo",
+     "dest": "share/tessdata/tessconfigs/matdemo",
+     "bytes": 243,
+     "sha256": "d098cdf6ffe691ccc9dfa4490603f6ae33cdd313010cedfa50007ebde3ddd2d0"
+    },
+    {
+     "member": "ucrt64/share/tessdata/tessconfigs/msdemo",
+     "dest": "share/tessdata/tessconfigs/msdemo",
+     "bytes": 368,
+     "sha256": "0ed753a05ea60766f4269d81873b6390e937ea2df1758de91c57db7e92429555"
+    },
+    {
+     "member": "ucrt64/share/tessdata/tessconfigs/nobatch",
+     "dest": "share/tessdata/tessconfigs/nobatch",
+     "bytes": 1,
+     "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    },
+    {
+     "member": "ucrt64/share/tessdata/tessconfigs/segdemo",
+     "dest": "share/tessdata/tessconfigs/segdemo",
+     "bytes": 295,
+     "sha256": "7ec19f77f8c76b4dfb33ec8b13e11d7685ae5c9cf6eca4e7333cce0513ddac56"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-brotli",
+   "version": "1.2.1-1",
+   "filename": "mingw-w64-ucrt-x86_64-brotli-1.2.1-1-any.pkg.tar.zst",
+   "sha256": "e3257d4303fc0aca4c64f702d4c8cd766a321351c5e61927631c30bfdf2e7536",
+   "bytes": 448753,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libbrotlicommon.dll",
+     "dest": "bin/libbrotlicommon.dll",
+     "bytes": 140697,
+     "sha256": "7b0047dc16dd92a7932124dfd5a6e698d342f533a15d37d61f710def66091436"
+    },
+    {
+     "member": "ucrt64/bin/libbrotlidec.dll",
+     "dest": "bin/libbrotlidec.dll",
+     "bytes": 60224,
+     "sha256": "c4c987a01597ddf969d93023f933f999a20f285588b0decb4deeb780c9e9cdf8"
+    },
+    {
+     "member": "ucrt64/share/licenses/brotli/LICENSE",
+     "dest": "share/licenses/brotli/LICENSE",
+     "bytes": 1084,
+     "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-bzip2",
+   "version": "1.0.8-4",
+   "filename": "mingw-w64-ucrt-x86_64-bzip2-1.0.8-4-any.pkg.tar.zst",
+   "sha256": "f03a2174034ddd2d96cecd34f617c5f8e2ef86c812b8d2bb3b8875257f2c8bfa",
+   "bytes": 94396,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libbz2-1.dll",
+     "dest": "bin/libbz2-1.dll",
+     "bytes": 107741,
+     "sha256": "1790bf6473c9d48db14c1f0ee8124142327556d281299ea2a72ee361118ee01a"
+    },
+    {
+     "member": "ucrt64/share/licenses/bzip2/LICENSE",
+     "dest": "share/licenses/bzip2/LICENSE",
+     "bytes": 1896,
+     "sha256": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-ca-certificates",
+   "version": "20261123-2",
+   "filename": "mingw-w64-ucrt-x86_64-ca-certificates-20261123-2-any.pkg.tar.zst",
+   "sha256": "115709532a5db44918bba5c9d02fe12773963d7a9ec86051c3b34f1e2cd3ec74",
+   "bytes": 397210,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-p11-kit"
+   ],
+   "staged": []
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-cc-libs",
+   "version": "16.2.0-7",
+   "filename": "mingw-w64-ucrt-x86_64-cc-libs-16.2.0-7-any.pkg.tar.zst",
+   "sha256": "bf7dea230d49527d4634cb959a9e500b0f15f44e8ccfc690b99cba2299f17797",
+   "bytes": 2359,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libgcc=16.2.0-7",
+    "mingw-w64-ucrt-x86_64-libstdc++=16.2.0-7"
+   ],
+   "staged": []
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-curl",
+   "version": "8.23.0-3",
+   "filename": "mingw-w64-ucrt-x86_64-curl-8.23.0-3-any.pkg.tar.zst",
+   "sha256": "b7fbd278e496ee6e796c632d7a1b895b2bdbbd212970f58a6d3f8bc00d76f29c",
+   "bytes": 1784091,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-brotli",
+    "mingw-w64-ucrt-x86_64-libidn2",
+    "mingw-w64-ucrt-x86_64-libpsl",
+    "mingw-w64-ucrt-x86_64-zlib",
+    "mingw-w64-ucrt-x86_64-zstd",
+    "mingw-w64-ucrt-x86_64-ca-certificates",
+    "mingw-w64-ucrt-x86_64-libssh2",
+    "mingw-w64-ucrt-x86_64-openssl",
+    "mingw-w64-ucrt-x86_64-nghttp2",
+    "mingw-w64-ucrt-x86_64-ngtcp2",
+    "mingw-w64-ucrt-x86_64-nghttp3"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libcurl-4.dll",
+     "dest": "bin/libcurl-4.dll",
+     "bytes": 1413589,
+     "sha256": "07ffcc59d7c012b39956f4f21dc8875f3892d1570077606703e23ebb2b0dee0f"
+    },
+    {
+     "member": "ucrt64/share/licenses/curl/COPYING",
+     "dest": "share/licenses/curl/COPYING",
+     "bytes": 1088,
+     "sha256": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-expat",
+   "version": "2.11.0-1",
+   "filename": "mingw-w64-ucrt-x86_64-expat-2.11.0-1-any.pkg.tar.zst",
+   "sha256": "7bdbb4069fa5540252e03dd91e4914278d1f3735514da7adf45396fba071e7a7",
+   "bytes": 205658,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/share/licenses/expat/COPYING",
+     "dest": "share/licenses/expat/COPYING",
+     "bytes": 1144,
+     "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-gettext-runtime",
+   "version": "1.0-1",
+   "filename": "mingw-w64-ucrt-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst",
+   "sha256": "ba693dda4ac375af76ce481ff3a6e7481286546cc7dc6d56c7021dae34084157",
+   "bytes": 417977,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs",
+    "mingw-w64-ucrt-x86_64-libiconv"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libintl-8.dll",
+     "dest": "bin/libintl-8.dll",
+     "bytes": 298164,
+     "sha256": "0e5a178731e6be6d115442a6ade3df7f03265cd1fc4338f8b6f86a8001cbf582"
+    },
+    {
+     "member": "ucrt64/share/licenses/gettext-runtime/COPYING",
+     "dest": "share/licenses/gettext-runtime/COPYING",
+     "bytes": 495,
+     "sha256": "7ef2cdfe58e0c0460657b6598b49af29d4e03c1e41cbaf0e1da1eb8ad74b95d0"
+    },
+    {
+     "member": "ucrt64/share/licenses/gettext-runtime/intl/COPYING.LIB",
+     "dest": "share/licenses/gettext-runtime/intl/COPYING.LIB",
+     "bytes": 26419,
+     "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+    },
+    {
+     "member": "ucrt64/share/licenses/gettext-runtime/libasprintf/COPYING",
+     "dest": "share/licenses/gettext-runtime/libasprintf/COPYING",
+     "bytes": 65,
+     "sha256": "03133addae5b99a6148c538300e6d97074453089be1423b741bd081f18e2b298"
+    },
+    {
+     "member": "ucrt64/share/licenses/gettext-runtime/libasprintf/COPYING.LIB",
+     "dest": "share/licenses/gettext-runtime/libasprintf/COPYING.LIB",
+     "bytes": 26419,
+     "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-giflib",
+   "version": "6.1.3-2",
+   "filename": "mingw-w64-ucrt-x86_64-giflib-6.1.3-2-any.pkg.tar.zst",
+   "sha256": "13454826342505ddff8f38e2646bb1ce70ad3356778a8a0142815e6e4ac2ec4e",
+   "bytes": 115045,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libgif-7.dll",
+     "dest": "bin/libgif-7.dll",
+     "bytes": 42163,
+     "sha256": "eb096285acdc63398c006340526ce76f5bab75b5358c46e3d1a84cddcf288255"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-gmp",
+   "version": "6.3.0-2",
+   "filename": "mingw-w64-ucrt-x86_64-gmp-6.3.0-2-any.pkg.tar.zst",
+   "sha256": "e82a75968a556484a50084578238a84eb60fb93e34986fd6695c537975bd39ea",
+   "bytes": 592359,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": []
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-gnutls",
+   "version": "3.8.14-1",
+   "filename": "mingw-w64-ucrt-x86_64-gnutls-3.8.14-1-any.pkg.tar.zst",
+   "sha256": "830c3dad6434b2a68a13178474761df8e417f53c43e0101fe110057246240460",
+   "bytes": 2414981,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs",
+    "mingw-w64-ucrt-x86_64-brotli",
+    "mingw-w64-ucrt-x86_64-gettext-runtime",
+    "mingw-w64-ucrt-x86_64-gmp",
+    "mingw-w64-ucrt-x86_64-libidn2",
+    "mingw-w64-ucrt-x86_64-libtasn1",
+    "mingw-w64-ucrt-x86_64-libunistring",
+    "mingw-w64-ucrt-x86_64-libwinpthread",
+    "mingw-w64-ucrt-x86_64-nettle",
+    "mingw-w64-ucrt-x86_64-p11-kit",
+    "mingw-w64-ucrt-x86_64-zlib",
+    "mingw-w64-ucrt-x86_64-zstd"
+   ],
+   "staged": []
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-icu",
+   "version": "78.3-4",
+   "filename": "mingw-w64-ucrt-x86_64-icu-78.3-4-any.pkg.tar.zst",
+   "sha256": "db9282bbd0a2e74c31d66af6bd89eb68d647a09f721eef4c661768588dca4324",
+   "bytes": 23972050,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs"
+   ],
+   "staged": []
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-jbigkit",
+   "version": "2.1-6",
+   "filename": "mingw-w64-ucrt-x86_64-jbigkit-2.1-6-any.pkg.tar.zst",
+   "sha256": "9e237d1041350e7436294cfa13d4bd3d1606d1f2a32ade2eb2958b4d4e79b7ad",
+   "bytes": 71553,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libjbig-0.dll",
+     "dest": "bin/libjbig-0.dll",
+     "bytes": 61598,
+     "sha256": "36b6155be36d24a19154a48177a09978ff6c26f48665d8c7bb5057aaace6b91c"
+    },
+    {
+     "member": "ucrt64/share/licenses/jbigkit/COPYING",
+     "dest": "share/licenses/jbigkit/COPYING",
+     "bytes": 17982,
+     "sha256": "91df39d1816bfb17a4dda2d3d2c83b1f6f2d38d53e53e41e8f97ad5ac46a0cad"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-lcms2",
+   "version": "2.20-1",
+   "filename": "mingw-w64-ucrt-x86_64-lcms2-2.20-1-any.pkg.tar.zst",
+   "sha256": "4e1d12047e72c63832f2b50c2fc87c7ec9d2e5a8bd40ce6e820ccbeedf2e7b8f",
+   "bytes": 400105,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+    "mingw-w64-ucrt-x86_64-libtiff"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/share/licenses/lcms2/LICENSE",
+     "dest": "share/licenses/lcms2/LICENSE",
+     "bytes": 1080,
+     "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+    },
+    {
+     "member": "ucrt64/share/licenses/lcms2/LICENSE-fast_float",
+     "dest": "share/licenses/lcms2/LICENSE-fast_float",
+     "bytes": 35146,
+     "sha256": "c53a65c2fd561c87eaabf1072ef5dcab8653042bc15308465f52413585eb6271"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-leptonica",
+   "version": "1.87.0-2",
+   "filename": "mingw-w64-ucrt-x86_64-leptonica-1.87.0-2-any.pkg.tar.zst",
+   "sha256": "2bdd380afc8d0eadb510224b470f1d7655990d34de67dffd3f1d85298008c16d",
+   "bytes": 1315714,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-giflib",
+    "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+    "mingw-w64-ucrt-x86_64-libpng",
+    "mingw-w64-ucrt-x86_64-libtiff",
+    "mingw-w64-ucrt-x86_64-libwebp",
+    "mingw-w64-ucrt-x86_64-openjpeg2",
+    "mingw-w64-ucrt-x86_64-zlib"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libleptonica-6.dll",
+     "dest": "bin/libleptonica-6.dll",
+     "bytes": 2818986,
+     "sha256": "c48f31ed1cb3dbea30b1121a169dfcd9a4bdb0ed12b5b6fb20a006094a7480bf"
+    },
+    {
+     "member": "ucrt64/share/licenses/leptonica/LICENSE",
+     "dest": "share/licenses/leptonica/LICENSE",
+     "bytes": 1521,
+     "sha256": "87829abb5bbb00b55a107365da89e9a33f86c4250169e5a1e5588505be7d5806"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-lerc",
+   "version": "4.1.1-1",
+   "filename": "mingw-w64-ucrt-x86_64-lerc-4.1.1-1-any.pkg.tar.zst",
+   "sha256": "c0afbf4832488d67030c6f313349cd814946c9a7bc3ae9fd54524825c9ca055d",
+   "bytes": 312118,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libLerc.dll",
+     "dest": "bin/libLerc.dll",
+     "bytes": 803103,
+     "sha256": "1ffee78579c25b073267bcac8d0a6045d9bd446e010c7953b569b2629ca8a58a"
+    },
+    {
+     "member": "ucrt64/share/licenses/lerc/LICENSE",
+     "dest": "share/licenses/lerc/LICENSE",
+     "bytes": 9198,
+     "sha256": "77a8b761727c75e2167b15bfdf61b2c0bcf8792271228bebe80779106ad00671"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libarchive",
+   "version": "3.8.11-3",
+   "filename": "mingw-w64-ucrt-x86_64-libarchive-3.8.11-3-any.pkg.tar.zst",
+   "sha256": "36b448b5129fa5555092c9bf2b98da9cd53be810019218ec4f370ab3c578b59a",
+   "bytes": 2197054,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-bzip2",
+    "mingw-w64-ucrt-x86_64-expat",
+    "mingw-w64-ucrt-x86_64-libb2",
+    "mingw-w64-ucrt-x86_64-libiconv",
+    "mingw-w64-ucrt-x86_64-lz4",
+    "mingw-w64-ucrt-x86_64-pcre2",
+    "mingw-w64-ucrt-x86_64-xz",
+    "mingw-w64-ucrt-x86_64-zlib",
+    "mingw-w64-ucrt-x86_64-zstd"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libarchive-13.dll",
+     "dest": "bin/libarchive-13.dll",
+     "bytes": 1001423,
+     "sha256": "862e1d2ed6c4adf86d60e0c2f08a16c2a49d015a49775f402698511258ac44d8"
+    },
+    {
+     "member": "ucrt64/share/licenses/libarchive/LICENSE",
+     "dest": "share/licenses/libarchive/LICENSE",
+     "bytes": 3089,
+     "sha256": "30e556b3959e3985d66efefec5eaac51d4995053caa1d3cffe6eb916f146f229"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libb2",
+   "version": "0.98.1-3",
+   "filename": "mingw-w64-ucrt-x86_64-libb2-0.98.1-3-any.pkg.tar.zst",
+   "sha256": "dfb554635119d3c46adb00c9d0c589bb38d1cb0781b10ecf31de07ce388bd0c0",
+   "bytes": 24592,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libb2-1.dll",
+     "dest": "bin/libb2-1.dll",
+     "bytes": 35323,
+     "sha256": "01bbf64090367d511f41d9fc8f34c557f61d4a227b7c9e47ce04052cbfdc3e7d"
+    },
+    {
+     "member": "ucrt64/share/licenses/libb2/LICENSE",
+     "dest": "share/licenses/libb2/LICENSE",
+     "bytes": 6556,
+     "sha256": "6a1ee543e5282cd9061881edf462e6fdab181f328da71fc2c9a6950a80e94d01"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libdeflate",
+   "version": "1.27-1",
+   "filename": "mingw-w64-ucrt-x86_64-libdeflate-1.27-1-any.pkg.tar.zst",
+   "sha256": "eb22af2c0fa5c4873073fbc5f3741cc153a494d9e39fbadf33f0d8983f69bbe4",
+   "bytes": 98620,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libdeflate.dll",
+     "dest": "bin/libdeflate.dll",
+     "bytes": 107294,
+     "sha256": "b6b66b02993dcf887fdfaed71e04281247f6fea9664d7bbe646e79f3c784b1ac"
+    },
+    {
+     "member": "ucrt64/share/licenses/libdeflate/COPYING",
+     "dest": "share/licenses/libdeflate/COPYING",
+     "bytes": 1078,
+     "sha256": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libffi",
+   "version": "3.8.3-1",
+   "filename": "mingw-w64-ucrt-x86_64-libffi-3.8.3-1-any.pkg.tar.zst",
+   "sha256": "b34142533d04a900377450afd19f634a520cb2bd22d44ab42bdd6de4c35191f5",
+   "bytes": 55126,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/share/licenses/libffi/LICENSE",
+     "dest": "share/licenses/libffi/LICENSE",
+     "bytes": 1132,
+     "sha256": "17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libgcc",
+   "version": "16.2.0-7",
+   "filename": "mingw-w64-ucrt-x86_64-libgcc-16.2.0-7-any.pkg.tar.zst",
+   "sha256": "bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62",
+   "bytes": 77135,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libwinpthread"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libgcc_s_seh-1.dll",
+     "dest": "bin/libgcc_s_seh-1.dll",
+     "bytes": 150025,
+     "sha256": "44f6318f96eb2aaf6e90400bb1178ab6d55b01ae2cf24846d6b30d96e87e89dd"
+    },
+    {
+     "member": "ucrt64/share/licenses/libgcc/COPYING.RUNTIME",
+     "dest": "share/licenses/libgcc/COPYING.RUNTIME",
+     "bytes": 3324,
+     "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74"
+    },
+    {
+     "member": "ucrt64/share/licenses/libgcc/COPYING3",
+     "dest": "share/licenses/libgcc/COPYING3",
+     "bytes": 35147,
+     "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libgomp",
+   "version": "16.2.0-7",
+   "filename": "mingw-w64-ucrt-x86_64-libgomp-16.2.0-7-any.pkg.tar.zst",
+   "sha256": "ca3c10421830f19247c701bec9a2ac8f3d6514685c8c9d1733fd5c89fa2da3ef",
+   "bytes": 311448,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libwinpthread"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libgomp-1.dll",
+     "dest": "bin/libgomp-1.dll",
+     "bytes": 326944,
+     "sha256": "3de964e7d130009a9c58f70f01698552e3debc0707f0e19d4d1a7d7bec90052e"
+    },
+    {
+     "member": "ucrt64/share/licenses/libgomp/COPYING.RUNTIME",
+     "dest": "share/licenses/libgomp/COPYING.RUNTIME",
+     "bytes": 3324,
+     "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74"
+    },
+    {
+     "member": "ucrt64/share/licenses/libgomp/COPYING3",
+     "dest": "share/licenses/libgomp/COPYING3",
+     "bytes": 35147,
+     "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libiconv",
+   "version": "1.19.1-1",
+   "filename": "mingw-w64-ucrt-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
+   "sha256": "8a45dc317a285a036bddd79e01505d67b79e44ff49fc3f6e7177a5ea98d098cf",
+   "bytes": 742799,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libiconv-2.dll",
+     "dest": "bin/libiconv-2.dll",
+     "bytes": 1139262,
+     "sha256": "9824e9f78e76ad513e5ba0d697c60de2fb24a21c20922bc2f918c86998a08cab"
+    },
+    {
+     "member": "ucrt64/share/licenses/libiconv/COPYING",
+     "dest": "share/licenses/libiconv/COPYING",
+     "bytes": 35147,
+     "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    },
+    {
+     "member": "ucrt64/share/licenses/libiconv/COPYING.LIB",
+     "dest": "share/licenses/libiconv/COPYING.LIB",
+     "bytes": 26419,
+     "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+    },
+    {
+     "member": "ucrt64/share/licenses/libiconv/README",
+     "dest": "share/licenses/libiconv/README",
+     "bytes": 5743,
+     "sha256": "ff0400ffb0c3dace1a64012f4125f292a3fef58c5b8486c7f9ba0c01a0637f3c"
+    },
+    {
+     "member": "ucrt64/share/licenses/libiconv/libcharset/COPYING.LIB",
+     "dest": "share/licenses/libiconv/libcharset/COPYING.LIB",
+     "bytes": 26419,
+     "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libidn2",
+   "version": "2.3.8-5",
+   "filename": "mingw-w64-ucrt-x86_64-libidn2-2.3.8-5-any.pkg.tar.zst",
+   "sha256": "64d0be239a20c841919f5f3d085c77cb9c631e4ecbfcfb14ba7ca668b5026ebc",
+   "bytes": 173272,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-gettext-runtime",
+    "mingw-w64-ucrt-x86_64-libiconv",
+    "mingw-w64-ucrt-x86_64-libunistring"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libidn2-0.dll",
+     "dest": "bin/libidn2-0.dll",
+     "bytes": 244380,
+     "sha256": "1103631c9f063083407d05d6baeacd564c774f6803ba54421ee53dfb3e25c1b9"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+   "version": "3.2.1-1",
+   "filename": "mingw-w64-ucrt-x86_64-libjpeg-turbo-3.2.1-1-any.pkg.tar.zst",
+   "sha256": "8eed77c1e0d6de7f8822687f7b1dfa32cda09394806ef67b23399e63de1a92a6",
+   "bytes": 788153,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libjpeg-8.dll",
+     "dest": "bin/libjpeg-8.dll",
+     "bytes": 963471,
+     "sha256": "22286acc18b907d03eec1177c99f54a802a6f8437888d1abb79e65a7ecd14605"
+    },
+    {
+     "member": "ucrt64/share/licenses/libjpeg-turbo/LICENSE.md",
+     "dest": "share/licenses/libjpeg-turbo/LICENSE.md",
+     "bytes": 6077,
+     "sha256": "ba6bceebcba0fdd35488477c2cca8c4632ce82c74dbfbc87d886ce6fc4433579"
+    },
+    {
+     "member": "ucrt64/share/licenses/libjpeg-turbo/README.ijg",
+     "dest": "share/licenses/libjpeg-turbo/README.ijg",
+     "bytes": 12799,
+     "sha256": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6"
+    },
+    {
+     "member": "ucrt64/share/licenses/libjpeg-turbo/README.md",
+     "dest": "share/licenses/libjpeg-turbo/README.md",
+     "bytes": 17831,
+     "sha256": "bd71f6ebae1c151e4b5fe7072dc2cedcf33671fa40d91ad5f9058ecdc0b01721"
+    },
+    {
+     "member": "ucrt64/share/licenses/libjpeg-turbo/simd/jsimdext.inc",
+     "dest": "share/licenses/libjpeg-turbo/simd/jsimdext.inc",
+     "bytes": 15563,
+     "sha256": "68c5d236785edf75344cebe8b9bec36568bd35c96eb72cc67ffecd66c17dbd74"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libpng",
+   "version": "1.6.59-2",
+   "filename": "mingw-w64-ucrt-x86_64-libpng-1.6.59-2-any.pkg.tar.zst",
+   "sha256": "6cc296f5029220e1a226c4bc50294212b20ab8fcabeb00b5a002667f4a882edc",
+   "bytes": 401066,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-zlib"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libpng16-16.dll",
+     "dest": "bin/libpng16-16.dll",
+     "bytes": 254777,
+     "sha256": "28db7a8c6fcc579ce621729d27f1952324cd3a2b4e24da121611bb586346e732"
+    },
+    {
+     "member": "ucrt64/share/licenses/libpng/LICENSE",
+     "dest": "share/licenses/libpng/LICENSE",
+     "bytes": 5345,
+     "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libpsl",
+   "version": "0.21.5-3",
+   "filename": "mingw-w64-ucrt-x86_64-libpsl-0.21.5-3-any.pkg.tar.zst",
+   "sha256": "d96e0bb50ac3f8b6e44a39ea8de8d186f7b08f6938b0676eb69a7ba1f127bcf4",
+   "bytes": 95717,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libiconv",
+    "mingw-w64-ucrt-x86_64-libidn2",
+    "mingw-w64-ucrt-x86_64-libunistring",
+    "mingw-w64-ucrt-x86_64-gettext-runtime"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libpsl-5.dll",
+     "dest": "bin/libpsl-5.dll",
+     "bytes": 105846,
+     "sha256": "a531e72de3c64d43fb83cbfb6fa63e5ee982a970292ec51314e29d0acabf1dd5"
+    },
+    {
+     "member": "ucrt64/share/licenses/libpsl/COPYING",
+     "dest": "share/licenses/libpsl/COPYING",
+     "bytes": 1060,
+     "sha256": "322392e6001b2b3b0fca705dc9f11f26e12441188ecde50eb1d22909980b2925"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libssh2",
+   "version": "1.11.1-4",
+   "filename": "mingw-w64-ucrt-x86_64-libssh2-1.11.1-4-any.pkg.tar.zst",
+   "sha256": "ee2cff90a12579e42cc3fd1362097f46b32b1f61b19a9137c70d4afe0251f3a9",
+   "bytes": 439146,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-openssl",
+    "mingw-w64-ucrt-x86_64-zlib"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libssh2-1.dll",
+     "dest": "bin/libssh2-1.dll",
+     "bytes": 336426,
+     "sha256": "682fd57a3d16f00f26025d01672d7ec3bfc4b1694c35e90b7b1ffc321c0fa5aa"
+    },
+    {
+     "member": "ucrt64/share/licenses/libssh2/COPYING",
+     "dest": "share/licenses/libssh2/COPYING",
+     "bytes": 1959,
+     "sha256": "f7f9633cf9ff2f1333f3d7ce46973a8716a4d2a2815ad56f30d437d5fea7bafe"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libstdc++",
+   "version": "16.2.0-7",
+   "filename": "mingw-w64-ucrt-x86_64-libstdc++-16.2.0-7-any.pkg.tar.zst",
+   "sha256": "4dd4b216b0e92ffa160127dd50620372609e98cb219ff1c5dcb9b3fbfe153253",
+   "bytes": 795665,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libgcc=16.2.0-7",
+    "mingw-w64-ucrt-x86_64-libwinpthread",
+    "mingw-w64-ucrt-x86_64-tzdata"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libstdc++-6.dll",
+     "dest": "bin/libstdc++-6.dll",
+     "bytes": 2659194,
+     "sha256": "098e4964e3c8179847f7a1c313d2e8020ca12df3f1d18878a417a8f54d41505a"
+    },
+    {
+     "member": "ucrt64/share/licenses/libstdc++/COPYING.RUNTIME",
+     "dest": "share/licenses/libstdc++/COPYING.RUNTIME",
+     "bytes": 3324,
+     "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74"
+    },
+    {
+     "member": "ucrt64/share/licenses/libstdc++/COPYING3",
+     "dest": "share/licenses/libstdc++/COPYING3",
+     "bytes": 35147,
+     "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libtasn1",
+   "version": "4.21.0-2",
+   "filename": "mingw-w64-ucrt-x86_64-libtasn1-4.21.0-2-any.pkg.tar.zst",
+   "sha256": "3aebc3458de49f6c8bc22aabcc9f8eddec643d8d01bd56f683aa1074b0998f6f",
+   "bytes": 200559,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/share/licenses/libtasn1/COPYING",
+     "dest": "share/licenses/libtasn1/COPYING",
+     "bytes": 35149,
+     "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+     "member": "ucrt64/share/licenses/libtasn1/COPYING.LESSERv2",
+     "dest": "share/licenses/libtasn1/COPYING.LESSERv2",
+     "bytes": 26419,
+     "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libtiff",
+   "version": "4.7.2-2",
+   "filename": "mingw-w64-ucrt-x86_64-libtiff-4.7.2-2-any.pkg.tar.zst",
+   "sha256": "258e08a91e6b1703d41730ffe6080c2a40968fe90896b45716c1b41042775076",
+   "bytes": 709209,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs",
+    "mingw-w64-ucrt-x86_64-jbigkit",
+    "mingw-w64-ucrt-x86_64-lerc",
+    "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+    "mingw-w64-ucrt-x86_64-libdeflate",
+    "mingw-w64-ucrt-x86_64-libwebp",
+    "mingw-w64-ucrt-x86_64-xz",
+    "mingw-w64-ucrt-x86_64-zlib",
+    "mingw-w64-ucrt-x86_64-zstd"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libtiff-6.dll",
+     "dest": "bin/libtiff-6.dll",
+     "bytes": 614318,
+     "sha256": "d047260c3d456f84a2f9cd801d3b57bee0357cade32724caf16006c64c5fe8ff"
+    },
+    {
+     "member": "ucrt64/share/licenses/libtiff/LICENSE.md",
+     "dest": "share/licenses/libtiff/LICENSE.md",
+     "bytes": 2416,
+     "sha256": "0e27c2382d7b8147972bbb746e04059a1152c8d0fda9d03ef1399d1a433c4ade"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libunistring",
+   "version": "1.5-1",
+   "filename": "mingw-w64-ucrt-x86_64-libunistring-1.5-1-any.pkg.tar.zst",
+   "sha256": "4e95c884bba699a77973645ea39a106708c68011e40d793088a72e58ebbc25f5",
+   "bytes": 876487,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libiconv"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libunistring-5.dll",
+     "dest": "bin/libunistring-5.dll",
+     "bytes": 2291262,
+     "sha256": "dfa746de2174d9471be54dd64c8ac478f981abf434d3c95c0e6b500ef78e63e7"
+    },
+    {
+     "member": "ucrt64/share/licenses/libunistring/LICENSE",
+     "dest": "share/licenses/libunistring/LICENSE",
+     "bytes": 35149,
+     "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+     "member": "ucrt64/share/licenses/libunistring/LICENSE.LIB",
+     "dest": "share/licenses/libunistring/LICENSE.LIB",
+     "bytes": 7639,
+     "sha256": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libwebp",
+   "version": "1.6.0-1",
+   "filename": "mingw-w64-ucrt-x86_64-libwebp-1.6.0-1-any.pkg.tar.zst",
+   "sha256": "34ff8396c403d484c8777ad49ad0fc06dfb94fadf6f14bcf84d50c45bc6fd17e",
+   "bytes": 623411,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-giflib",
+    "mingw-w64-ucrt-x86_64-libjpeg-turbo",
+    "mingw-w64-ucrt-x86_64-libpng",
+    "mingw-w64-ucrt-x86_64-libtiff"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libsharpyuv-0.dll",
+     "dest": "bin/libsharpyuv-0.dll",
+     "bytes": 48938,
+     "sha256": "d29380c7056383f3e7a80bf9e150f0b8c425c1cf2568d1336e88979ddc2307af"
+    },
+    {
+     "member": "ucrt64/bin/libwebp-7.dll",
+     "dest": "bin/libwebp-7.dll",
+     "bytes": 746378,
+     "sha256": "8dfe40c4e0abc90ddf18f080898987e01253d099b2b2d6daf7db521e55c00446"
+    },
+    {
+     "member": "ucrt64/bin/libwebpmux-3.dll",
+     "dest": "bin/libwebpmux-3.dll",
+     "bytes": 78875,
+     "sha256": "9bd85116a22923d648d6b0ad09f21d08df7bd3d8860b24a5b4a6d4ac788b7340"
+    },
+    {
+     "member": "ucrt64/share/licenses/libwebp/COPYING",
+     "dest": "share/licenses/libwebp/COPYING",
+     "bytes": 1496,
+     "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-libwinpthread",
+   "version": "14.0.0.r777.g38da246f8-1",
+   "filename": "mingw-w64-ucrt-x86_64-libwinpthread-14.0.0.r777.g38da246f8-1-any.pkg.tar.zst",
+   "sha256": "742c7fedbc9b519dca35186e19bd657ff5204b2b76f135bdcb9de1387ab0f146",
+   "bytes": 39540,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libwinpthread-1.dll",
+     "dest": "bin/libwinpthread-1.dll",
+     "bytes": 73341,
+     "sha256": "cba6809f1130894dc33f7b18e5952adb056fa0360dd9b304422917fc345319ab"
+    },
+    {
+     "member": "ucrt64/share/licenses/libwinpthread/COPYING",
+     "dest": "share/licenses/libwinpthread/COPYING",
+     "bytes": 2883,
+     "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-lz4",
+   "version": "1.11.1-2",
+   "filename": "mingw-w64-ucrt-x86_64-lz4-1.11.1-2-any.pkg.tar.zst",
+   "sha256": "b8cbe52b573a301cc03770d1521b0ba0ee554f276683c2f2cb61ca9ebecf09fb",
+   "bytes": 205904,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/liblz4.dll",
+     "dest": "bin/liblz4.dll",
+     "bytes": 187849,
+     "sha256": "4ec83678100682f0be6ba31e1e642332caa53b2efcee2c201b7cab0788d1260f"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-nettle",
+   "version": "4.0-1",
+   "filename": "mingw-w64-ucrt-x86_64-nettle-4.0-1-any.pkg.tar.zst",
+   "sha256": "47b49f1723ef2c75ff3042b6e463910c47cdffa3342e175b6409fb9d630e64ed",
+   "bytes": 576939,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs",
+    "mingw-w64-ucrt-x86_64-gmp"
+   ],
+   "staged": []
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-nghttp2",
+   "version": "1.71.0-1",
+   "filename": "mingw-w64-ucrt-x86_64-nghttp2-1.71.0-1-any.pkg.tar.zst",
+   "sha256": "ce394855ca96785b75ec9b8bf03de29cded23770228131c1dc459f96a2ff087e",
+   "bytes": 204020,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libnghttp2-14.dll",
+     "dest": "bin/libnghttp2-14.dll",
+     "bytes": 213153,
+     "sha256": "5e5460b1f9dd489566a747f7fb72bcc7862608213e1cc401e02a9ee0f1866da1"
+    },
+    {
+     "member": "ucrt64/share/licenses/nghttp2/COPYING",
+     "dest": "share/licenses/nghttp2/COPYING",
+     "bytes": 1156,
+     "sha256": "6b94f3abc1aabd0c72a7c7d92a77f79dda7c8a0cb3df839a97890b4116a2de2a"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-nghttp3",
+   "version": "1.19.0-1",
+   "filename": "mingw-w64-ucrt-x86_64-nghttp3-1.19.0-1-any.pkg.tar.zst",
+   "sha256": "d2917a08bea179c0de58023d57fe8572f905b90f5d2f8d8798789bedfbbe5634",
+   "bytes": 139567,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libnghttp3-9.dll",
+     "dest": "bin/libnghttp3-9.dll",
+     "bytes": 203451,
+     "sha256": "30ed479b0ae35b56bd79c816e2b9010f2d0a9f84c96b0a210d44e188e9222f1e"
+    },
+    {
+     "member": "ucrt64/share/licenses/nghttp3/COPYING",
+     "dest": "share/licenses/nghttp3/COPYING",
+     "bytes": 1081,
+     "sha256": "58cc3fc8c6d6cb2485ab35eb5918e849b5bf1e56522974e106d7a39a88d61dcd"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-ngtcp2",
+   "version": "1.26.0-3",
+   "filename": "mingw-w64-ucrt-x86_64-ngtcp2-1.26.0-3-any.pkg.tar.zst",
+   "sha256": "76e9803547b986f386d61b4dd2d6efd25ab51801a23e159b1f80d41f4157f9fc",
+   "bytes": 315683,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-gnutls",
+    "mingw-w64-ucrt-x86_64-openssl"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libngtcp2-16.dll",
+     "dest": "bin/libngtcp2-16.dll",
+     "bytes": 391446,
+     "sha256": "099bdd982e4c6ec0fc04dd00ebaa9fb8bc090cc5521175cceb7c66ea5b5b4aea"
+    },
+    {
+     "member": "ucrt64/bin/libngtcp2_crypto_ossl-0.dll",
+     "dest": "bin/libngtcp2_crypto_ossl-0.dll",
+     "bytes": 51580,
+     "sha256": "9ce610fc3d42e4d82e8242a71feace273f5e305fb551d2f6d6b09861362ebec9"
+    },
+    {
+     "member": "ucrt64/share/licenses/ngtcp2/COPYING",
+     "dest": "share/licenses/ngtcp2/COPYING",
+     "bytes": 1080,
+     "sha256": "542dd526d2ea23565f0571cc68df6f05ed11248a90ff0f32de19d8ba589db513"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-openjpeg2",
+   "version": "2.5.4-2",
+   "filename": "mingw-w64-ucrt-x86_64-openjpeg2-2.5.4-2-any.pkg.tar.zst",
+   "sha256": "2a4c148052b6f8e47abe5e98b29fd8942e2e3c17722ff00f172b1630897a10b9",
+   "bytes": 454223,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs",
+    "mingw-w64-ucrt-x86_64-lcms2",
+    "mingw-w64-ucrt-x86_64-libtiff",
+    "mingw-w64-ucrt-x86_64-libpng",
+    "mingw-w64-ucrt-x86_64-zlib"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libopenjp2-7.dll",
+     "dest": "bin/libopenjp2-7.dll",
+     "bytes": 517286,
+     "sha256": "94f9507828d391cf96d700d34918114f1c1e03f91dd1243a19275e0435690925"
+    },
+    {
+     "member": "ucrt64/share/licenses/openjpeg/LICENSE",
+     "dest": "share/licenses/openjpeg/LICENSE",
+     "bytes": 2112,
+     "sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-openssl",
+   "version": "4.1.1-2",
+   "filename": "mingw-w64-ucrt-x86_64-openssl-4.1.1-2-any.pkg.tar.zst",
+   "sha256": "13573870b96706a91d1670f641aaf9828d471105a272f14ef01eba9c9d66dfaf",
+   "bytes": 12571752,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libcrypto-4-x64.dll",
+     "dest": "bin/libcrypto-4-x64.dll",
+     "bytes": 5722952,
+     "sha256": "d34e6d1ae6fc1d6fd6e156de6458f3497edf90d44eed3f27b5a381d9714b2605"
+    },
+    {
+     "member": "ucrt64/bin/libssl-4-x64.dll",
+     "dest": "bin/libssl-4-x64.dll",
+     "bytes": 1155543,
+     "sha256": "01118c3e42c9a57c8364488b52ceb1d70e55f6c70c6858caf0128f31ad7b20eb"
+    },
+    {
+     "member": "ucrt64/share/licenses/openssl/LICENSE",
+     "dest": "share/licenses/openssl/LICENSE",
+     "bytes": 10175,
+     "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-p11-kit",
+   "version": "0.26.6-1",
+   "filename": "mingw-w64-ucrt-x86_64-p11-kit-0.26.6-1-any.pkg.tar.zst",
+   "sha256": "837ec9421987bc663bcac1bdc6bb4d3250e1449bc5cc406cdb769d2a89d6df6f",
+   "bytes": 668098,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-libffi",
+    "mingw-w64-ucrt-x86_64-libtasn1",
+    "mingw-w64-ucrt-x86_64-gettext-runtime"
+   ],
+   "staged": []
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-pcre2",
+   "version": "10.49-2",
+   "filename": "mingw-w64-ucrt-x86_64-pcre2-10.49-2-any.pkg.tar.zst",
+   "sha256": "44ca7a873b71f1e6ce2b7b671d60bc067249009bd6c732733caa822153ebc4f9",
+   "bytes": 1444896,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-bzip2",
+    "mingw-w64-ucrt-x86_64-wineditline",
+    "mingw-w64-ucrt-x86_64-zlib"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/share/licenses/pcre2/COPYING",
+     "dest": "share/licenses/pcre2/COPYING",
+     "bytes": 97,
+     "sha256": "99272c55f3dcfa07a8a7e15a5c1a33096e4727de74241d65fa049fccfdd59507"
+    },
+    {
+     "member": "ucrt64/share/licenses/pcre2/LICENCE.md",
+     "dest": "share/licenses/pcre2/LICENCE.md",
+     "bytes": 4011,
+     "sha256": "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-tzdata",
+   "version": "2026f-1",
+   "filename": "mingw-w64-ucrt-x86_64-tzdata-2026f-1-any.pkg.tar.zst",
+   "sha256": "dd8af2f770b3241d8c299343c12cd4d7e3b94c47195608158d28788a01575323",
+   "bytes": 225917,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/share/licenses/tzdata/LICENSE",
+     "dest": "share/licenses/tzdata/LICENSE",
+     "bytes": 252,
+     "sha256": "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-wineditline",
+   "version": "2.208-1",
+   "filename": "mingw-w64-ucrt-x86_64-wineditline-2.208-1-any.pkg.tar.zst",
+   "sha256": "b07b34de1669e16cfd6743691914f5a66ad4013500bbf0e4c7a7644046ae7b1c",
+   "bytes": 61123,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/share/licenses/wineditline/LICENSE",
+     "dest": "share/licenses/wineditline/LICENSE",
+     "bytes": 1588,
+     "sha256": "e1a9520a9b3143ad64adb356c5d2fca6bb09a3ad3950cf1f7213946543582440"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-xz",
+   "version": "5.8.5-1",
+   "filename": "mingw-w64-ucrt-x86_64-xz-5.8.5-1-any.pkg.tar.zst",
+   "sha256": "7e4c5483916e2e8419c0804a570ddc1cf1e437f4ec88e245d8c4ebad8e30102d",
+   "bytes": 1136875,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-gettext-runtime"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/liblzma-5.dll",
+     "dest": "bin/liblzma-5.dll",
+     "bytes": 190842,
+     "sha256": "90c5bf14d5d4effd1539807758553e0cf6cb843ef496f067dba05a216fc9980d"
+    },
+    {
+     "member": "ucrt64/share/licenses/xz/COPYING",
+     "dest": "share/licenses/xz/COPYING",
+     "bytes": 3119,
+     "sha256": "616a3ad264ce29b8f1cb97e53037b139d406899ca8d1f799651e17bfa09830b8"
+    },
+    {
+     "member": "ucrt64/share/licenses/xz/COPYING.0BSD",
+     "dest": "share/licenses/xz/COPYING.0BSD",
+     "bytes": 607,
+     "sha256": "0b01625d853911cd0e2e088dcfb743261034a091bb379246cb25a14cc4c74bf1"
+    },
+    {
+     "member": "ucrt64/share/licenses/xz/COPYING.GPLv2",
+     "dest": "share/licenses/xz/COPYING.GPLv2",
+     "bytes": 17984,
+     "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
+    },
+    {
+     "member": "ucrt64/share/licenses/xz/COPYING.GPLv3",
+     "dest": "share/licenses/xz/COPYING.GPLv3",
+     "bytes": 35149,
+     "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+     "member": "ucrt64/share/licenses/xz/COPYING.LGPLv2.1",
+     "dest": "share/licenses/xz/COPYING.LGPLv2.1",
+     "bytes": 26419,
+     "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-zlib",
+   "version": "1.4-2",
+   "filename": "mingw-w64-ucrt-x86_64-zlib-1.4-2-any.pkg.tar.zst",
+   "sha256": "172541cf5e2391a402f092104988699b0163129d22be1d6b4b201bfb84af6fcf",
+   "bytes": 889083,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libz-1.dll",
+     "dest": "bin/libz-1.dll",
+     "bytes": 148154,
+     "sha256": "934103c50623302548a1cf66fbc22f0029e4eb4556343252a505e2fc005e835f"
+    },
+    {
+     "member": "ucrt64/bin/zlib1.dll",
+     "dest": "bin/zlib1.dll",
+     "bytes": 190835,
+     "sha256": "aa658771fb152b095eda1614d8bde798efb92324b6f4a0c99c743cd96b67ac90"
+    },
+    {
+     "member": "ucrt64/share/licenses/zlib/LICENSE",
+     "dest": "share/licenses/zlib/LICENSE",
+     "bytes": 1002,
+     "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    }
+   ]
+  },
+  {
+   "name": "mingw-w64-ucrt-x86_64-zstd",
+   "version": "1.6.0-1",
+   "filename": "mingw-w64-ucrt-x86_64-zstd-1.6.0-1-any.pkg.tar.zst",
+   "sha256": "d3595d9ea9f2f8dc40c497c7386a4a666479833d9b46cc3a4ea8b70cf524e0e5",
+   "bytes": 564732,
+   "root": false,
+   "role": "runtime dependency",
+   "depends": [
+    "mingw-w64-ucrt-x86_64-cc-libs"
+   ],
+   "staged": [
+    {
+     "member": "ucrt64/bin/libzstd.dll",
+     "dest": "bin/libzstd.dll",
+     "bytes": 914722,
+     "sha256": "c9385b280b42360556b7f343be97615f02ab247a13131fbc5010940da1ed5f42"
+    },
+    {
+     "member": "ucrt64/share/licenses/zstd/LICENSE",
+     "dest": "share/licenses/zstd/LICENSE",
+     "bytes": 1549,
+     "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
+    }
+   ]
+  }
+ ]
+}

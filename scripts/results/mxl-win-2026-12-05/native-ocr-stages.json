@@ -1,0 +1,379 @@
+{
+  "status": "pass",
+  "platform": {
+    "machine": "AMD64",
+    "python": "3.12.16",
+    "release": "11",
+    "system": "Windows"
+  },
+  "versions": {
+    "docling": "2.121.0",
+    "ffmpeg": "ffmpeg version 8.1.2-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "pro-ledin-media-import": "0.4.0",
+    "pro-ledin-ocr": "0.7.0",
+    "python": "3.12.16",
+    "tesseract": "tesseract 5.5.5",
+    "ocr_languages": [
+      "eng",
+      "osd",
+      "rus"
+    ]
+  },
+  "ocr": {
+    "engine": "tesseract",
+    "external_service": false,
+    "language": "rus+eng",
+    "route": "media-import ocr CLI -> local tesseract"
+  },
+  "fixtures": {
+    "pdf_text_layer": "absent",
+    "video_scenes": 3
+  },
+  "routes": [
+    {
+      "route": "image",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "archive_child": true,
+            "fixture_phrases_not_in_source": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_external_ocr_config": true,
+            "no_failed_items": true,
+            "ocr_engine_tesseract": true,
+            "ocr_language_bilingual": true,
+            "ocr_route": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "pdf_text_layer_absent": true,
+            "pdf_text_layer_proven": true,
+            "phrase:image_line_1": true,
+            "phrase:image_line_2": true,
+            "phrase:image_line_3": true,
+            "phrase:image_line_4": true,
+            "phrase_order": true,
+            "text_nonempty": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "ocr_requirements_clear": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "expected_kind": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "ocr_requirements_clear": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "archive_child": true,
+            "fixture_phrases_not_in_source": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_external_ocr_config": true,
+            "no_failed_items": true,
+            "ocr_engine_tesseract": true,
+            "ocr_language_bilingual": true,
+            "ocr_route": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "pdf_text_layer_absent": true,
+            "pdf_text_layer_proven": true,
+            "phrase:image_line_1": true,
+            "phrase:image_line_2": true,
+            "phrase:image_line_3": true,
+            "phrase:image_line_4": true,
+            "phrase_order": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "resume_output_unchanged": true,
+            "resume_phrases_unchanged": true,
+            "resume_resumed": true,
+            "text_nonempty": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "scanned_pdf",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "archive_child": true,
+            "fixture_phrases_not_in_source": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_external_ocr_config": true,
+            "no_failed_items": true,
+            "ocr_engine_tesseract": true,
+            "ocr_language_bilingual": true,
+            "ocr_route": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "pdf_text_layer_absent": true,
+            "pdf_text_layer_proven": true,
+            "phrase:pdf_line_1": true,
+            "phrase:pdf_line_2": true,
+            "phrase:pdf_line_3": true,
+            "phrase:pdf_line_4": true,
+            "phrase_order": true,
+            "text_nonempty": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "ocr_requirements_clear": true,
+            "pdf_preflight_unlocked": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "expected_kind": true,
+            "fixture_listed": true,
+            "json_valid": true,
+            "no_conflict_groups": true,
+            "no_error_diagnostics": true,
+            "ocr_requirements_clear": true,
+            "pdf_preflight_unlocked": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "archive_child": true,
+            "fixture_phrases_not_in_source": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_external_ocr_config": true,
+            "no_failed_items": true,
+            "ocr_engine_tesseract": true,
+            "ocr_language_bilingual": true,
+            "ocr_route": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "pdf_text_layer_absent": true,
+            "pdf_text_layer_proven": true,
+            "phrase:pdf_line_1": true,
+            "phrase:pdf_line_2": true,
+            "phrase:pdf_line_3": true,
+            "phrase:pdf_line_4": true,
+            "phrase_order": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "resume_output_unchanged": true,
+            "resume_phrases_unchanged": true,
+            "resume_resumed": true,
+            "text_nonempty": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    },
+    {
+      "route": "video_e2e",
+      "status": "pass",
+      "stages": {
+        "confirmed": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "archive_child": true,
+            "e2e_frame_mode_text": true,
+            "e2e_frame_text_in_markdown": true,
+            "e2e_frames_with_text": true,
+            "e2e_no_external_ocr": true,
+            "e2e_ocr_engine_tesseract": true,
+            "e2e_ocr_language_bilingual": true,
+            "e2e_picture_events": true,
+            "e2e_route_cpu": true,
+            "e2e_route_gigaam": true,
+            "e2e_sampler_one_frame_per_scene": true,
+            "e2e_scene_phrase_sequence": true,
+            "e2e_speech_phrase_seen": true,
+            "e2e_static_phrase_every_frame": true,
+            "e2e_transcript_present": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "validation_not_failed": true
+          }
+        },
+        "dry-run": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "dry_run_flag": true,
+            "expected_kind": true,
+            "json_valid": true,
+            "media_item_listed": true,
+            "no_conflict_groups": true,
+            "no_dependency_diagnostics": true,
+            "no_error_diagnostics": true,
+            "no_unresolved_conflicts": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "inspect": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "expected_kind": true,
+            "json_valid": true,
+            "media_item_listed": true,
+            "no_conflict_groups": true,
+            "no_dependency_diagnostics": true,
+            "no_error_diagnostics": true,
+            "source_kind_ok": true,
+            "would_write_manifest": true
+          }
+        },
+        "repeat": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "archive_child": true,
+            "e2e_frame_mode_text": true,
+            "e2e_frame_text_in_markdown": true,
+            "e2e_frames_with_text": true,
+            "e2e_no_external_ocr": true,
+            "e2e_ocr_engine_tesseract": true,
+            "e2e_ocr_language_bilingual": true,
+            "e2e_picture_events": true,
+            "e2e_route_cpu": true,
+            "e2e_route_gigaam": true,
+            "e2e_sampler_one_frame_per_scene": true,
+            "e2e_scene_phrase_sequence": true,
+            "e2e_speech_phrase_seen": true,
+            "e2e_static_phrase_every_frame": true,
+            "e2e_transcript_present": true,
+            "item_complete": true,
+            "item_found": true,
+            "item_kind": true,
+            "manifest_present": true,
+            "manifest_schema": true,
+            "manifest_timestamps": true,
+            "no_failed_items": true,
+            "output_body": true,
+            "output_frontmatter": true,
+            "output_hash": true,
+            "output_present": true,
+            "repeat_output_unchanged": true,
+            "repeat_resumed": true,
+            "resume_output_unchanged": true,
+            "resume_resumed": true,
+            "validation_not_failed": true
+          }
+        },
+        "validate": {
+          "status": "pass",
+          "exit_code": 0,
+          "checks": {
+            "json_valid": true,
+            "no_errors": true,
+            "status_ok": true
+          }
+        }
+      }
+    }
+  ]
+}
