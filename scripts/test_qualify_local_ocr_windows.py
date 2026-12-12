@@ -63,8 +63,7 @@ FAKE_MEDIA_IMPORT = textwrap.dedent(
         return datetime.now(timezone.utc).isoformat()
 
     source = Path(rest[0])
-    vault = Path(opt("--vault-root", "."))
-    out = vault / opt("--output-dir", "out")
+    out = Path(opt("--output-dir", "out"))
     name = source.name
     ext = source.suffix.casefold()
     fail_mode = os.environ.get("FAKE_OCR_MODE", "")
@@ -604,8 +603,7 @@ FAKE_E2E_MEDIA_IMPORT = textwrap.dedent(
         return datetime.now(timezone.utc).isoformat()
 
     source = Path(rest[0])
-    vault = Path(opt("--vault-root", "."))
-    out = vault / opt("--output-dir", "out")
+    out = Path(opt("--output-dir", "out"))
     name = source.name
     fail_mode = os.environ.get("FAKE_E2E_MODE", "")
 

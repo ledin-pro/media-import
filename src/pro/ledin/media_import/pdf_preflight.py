@@ -3,7 +3,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -52,13 +52,17 @@ def inspect_pdf_encryption(path: Path) -> dict[str, Any]:
 
 
 @contextmanager
-def decrypted_pdf(path: Path) -> Iterator[Path]:
+def decrypted_pdf(
+    path: Path, *, warn: Callable[[str], None] | None = None
+) -> Iterator[Path]:
     """Yield a temporary decrypted PDF without modifying the source."""
     if path.suffix.casefold() != ".pdf":
         yield path
         return
     qpdf = shutil.which("qpdf")
     if qpdf is None:
+        if warn is not None:
+            warn("qpdf unavailable; using the original PDF without normalization")
         yield path
         return
     with tempfile.TemporaryDirectory(prefix="media-import-pdf-") as directory:
@@ -71,7 +75,13 @@ def decrypted_pdf(path: Path) -> Iterator[Path]:
             str(output),
         ]
         completed = run_quiet(command, timeout=120)
-        if completed.returncode != 0 or not output.exists():
+        if completed.returncode not in {0, 3} or not output.is_file():
             detail = (completed.stderr or completed.stdout or "qpdf decrypt failed").strip()
             raise PdfPreflightError(detail)
+        if completed.returncode == 3:
+            checked = run_quiet([qpdf, "--check", str(output)], timeout=120)
+            if checked.returncode != 0:
+                raise PdfPreflightError("qpdf normalized copy failed verification")
+            if warn is not None:
+                warn("qpdf normalized the PDF with warnings; the resulting copy passed --check")
         yield output

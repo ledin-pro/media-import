@@ -596,10 +596,8 @@ def test_cli_import_accepts_profile_flags() -> None:
         [
             "inspect",
             "source.wav",
-            "--vault-root",
-            "/tmp/vault",
             "--output-dir",
-            "corpus",
+            "/tmp/vault/corpus",
             "--asr-profile",
             "off",
             "--asr-profile-dir",

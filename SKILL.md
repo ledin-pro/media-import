@@ -67,7 +67,9 @@ working CLI and the required `ffmpeg`/`ffprobe` executables for audio or video.
 
 1. Resolve the source as a local path, `file://` URI, direct HTTP(S) media URL,
    downloadable archive, or canonical Docling export.
-2. Determine the vault root and propose a relative output directory.
+2. Propose a corpus directory and pass it directly as `--output-dir`. It can
+   be an ordinary directory or part of a Markdown vault; relative paths resolve
+   from the working directory. Downloads and imports are separate operations.
 3. When source and destination are available, run `media-import inspect ... --json`
    before asking policy questions. Inspection is read-only and exposes the choices
    that are actually unresolved, including `conflict_groups` and `pdf_preflight`.
@@ -127,7 +129,13 @@ for more frequent inventory and OCR/ASR details.
 - Reference original assets instead of copying them.
 - Use `frame_mode=text`: recognize sampled frame text but do not retain frame images.
 - Use `frame_mode=none` when importing speech transcripts without sampled video-frame OCR.
-- Route PDF and image documents through the `ocr` CLI.
+- Route PDF and image documents through the `ocr` CLI. Text and tables on
+  usable PDF pages stay local. Keep document and frame engines separate;
+  inspect the configured routes and explicit escalation chains before import.
+- To add visual text without reimporting documents or calling speech
+  recognition, use `--only media,indexes --media-stages frames --frame-mode text`
+  with the original source and destination. Use the same selection for dry-run
+  and confirmed import.
 - Route supported ebooks through `pro-ledin-docling-ebook`.
 - The package fallback for ebook images is `referenced`, but the skill must obtain
   an explicit per-book choice after inventory before passing an ebook policy. For

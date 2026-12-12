@@ -98,10 +98,8 @@ def test_legacy_office_without_soffice_is_blocked_in_import(
         [
             "import",
             str(source),
-            "--vault-root",
-            str(tmp_path / "vault"),
             "--output-dir",
-            "corpus",
+            str(tmp_path / "vault" / "corpus"),
             "--confirmed",
             "--json",
         ]
@@ -212,10 +210,8 @@ def test_cli_resume_legacy_ignores_missing_soffice_exit_error(
         [
             "import",
             str(source),
-            "--vault-root",
-            str(tmp_path / "vault"),
             "--output-dir",
-            "corpus",
+            str(tmp_path / "vault" / "corpus"),
             "--confirmed",
             "--json",
         ]
@@ -251,7 +247,9 @@ def test_office_asset_writes_roll_back_when_markdown_write_fails(
     assert not (config.output_root / "report_artifacts/image.png").exists()
 
 
-def test_stale_missing_office_markdown_removes_assets(tmp_path: Path, monkeypatch) -> None:
+def test_stale_missing_office_markdown_is_retained_until_prune(
+    tmp_path: Path, monkeypatch
+) -> None:
     source = tmp_path / "source"
     source.mkdir()
     document = source / "report.docx"
@@ -269,8 +267,9 @@ def test_stale_missing_office_markdown_removes_assets(tmp_path: Path, monkeypatc
 
     result = cli._run_import(config, inventory(resolve_source(str(source))))
 
-    assert result["counts"] == {"removed": 1}
-    assert not (config.output_root / "report_artifacts/image.png").exists()
+    # Default import keeps a vanished source as `missing`; owned output stays.
+    assert result["counts"] == {"missing": 1}
+    assert (config.output_root / "report_artifacts/image.png").exists()
 
 
 def test_direct_config_default_matches_load_config_for_resume(

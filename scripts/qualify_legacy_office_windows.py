@@ -805,10 +805,8 @@ class RouteState:
 def _command(route: LegacyRoute, stage: str, context: RunContext) -> list[str]:
     base = [
         str(route.source),
-        "--vault-root",
-        str(context.run_root),
         "--output-dir",
-        f"corpus-{route.name}",
+        str(context.run_root / f"corpus-{route.name}"),
         "--cache-dir",
         str(context.run_root / f"cache-{route.name}"),
         "--json",

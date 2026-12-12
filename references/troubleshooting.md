@@ -12,8 +12,16 @@ Install both `ffmpeg` and `ffprobe`, then rerun `inspect`.
 
 ## Missing OCR engine
 
-Set `MEDIA_IMPORT_OCR_ENGINE` to a supported `pro-ledin-ocr` engine. Vision OCR
-also requires the API key and model; external processing is approved by default.
+Set `MEDIA_IMPORT_OCR_FRAME_ENGINE` for sampled video text, or use
+`--frame-mode none` for speech only. Documents default to local `tesseract`
+when their native text is not usable. `MEDIA_IMPORT_OCR_DOCUMENT_ENGINE`
+selects a different document engine. The legacy `MEDIA_IMPORT_OCR_ENGINE`
+is a frame-only alias. Vision requires an API key and model; setting the
+endpoint alone does not select the engine.
+
+`OCR_PAGEWISE_UNSUPPORTED` means the installed `ocr --probe` does not expose
+`page_routes` and `routing`. Use a pagewise-capable `pro-ledin-ocr` (0.7.1+ in
+the 0.7 series). The manifest records document routes in `ocr_provenance`.
 
 ## Apple Silicon MLX
 

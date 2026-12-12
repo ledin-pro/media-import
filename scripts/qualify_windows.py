@@ -68,7 +68,9 @@ SENSITIVE_ENVIRONMENT = re.compile(
 )
 PRESERVED_MEDIA_IMPORT_ENVIRONMENT = {
     "MEDIA_IMPORT_DOCLING_ARTIFACTS_PATH",
-    "MEDIA_IMPORT_OCR_ENGINE",
+    "MEDIA_IMPORT_OCR_DOCUMENT_ENGINE",
+    "MEDIA_IMPORT_OCR_FRAME_ENGINE",
+    "MEDIA_IMPORT_OCR_FRAME_CHAIN",
     "MEDIA_IMPORT_OCR_LANGUAGE",
     "MEDIA_IMPORT_OCR_TIMEOUT_SECONDS",
 }
@@ -173,7 +175,8 @@ CODE_COMPONENTS = {
     "MISSING_MEDIA_BINARY": "ffmpeg/ffprobe",
     "MISSING_OCR_CLI": "ocr",
     "MISSING_OCR_BINARY": "tesseract",
-    "MISSING_OCR_ENGINE": "MEDIA_IMPORT_OCR_ENGINE",
+    "MISSING_FRAME_OCR_ENGINE": "MEDIA_IMPORT_OCR_FRAME_ENGINE",
+    "OCR_PAGEWISE_UNSUPPORTED": "pro-ledin-ocr page_routes/routing",
     "MISSING_OCR_PACKAGE": "pro-ledin-ocr",
     "MISSING_PDF_TEXT_BACKEND": "pdftotext or pymupdf",
     "MISSING_SOFFICE": "soffice",
@@ -1181,10 +1184,8 @@ def _command(
 ) -> list[str]:
     base = [
         route.source,
-        "--vault-root",
-        str(context.run_root),
         "--output-dir",
-        f"corpus-{route.name}",
+        str(context.run_root / f"corpus-{route.name}"),
         "--cache-dir",
         str(cache_dir),
         "--huggingface-cache-dir",

@@ -25,7 +25,7 @@ from .asr_profile import (
     status_report,
     validate_branch_engine,
 )
-from .config import EBOOK_FORMAT_PREFERENCE, Config, ConfigError, load_config
+from .config import EBOOK_FORMAT_PREFERENCE, OCR_ENGINES, Config, ConfigError, load_config
 from .conflicts import (
     EBOOK_VARIANT_WARNING,
     analyze_conflicts,
@@ -42,13 +42,39 @@ from .docling_documents import (
     export_office_referenced_markdown,
 )
 from .docling_imports import load_docling_document
-from .docling_media import convert_media, release_media_memory
+from .docling_media import convert_frames, convert_media, release_media_memory
 from .ebook_documents import EBOOK_EXTENSIONS, convert_ebook_document, is_ebook_extension
 from .environment import Diagnostic, has_errors, run_preflight
 from .inventory import SourceItem, inventory, sha256_file
 from .language_routing import resolve_media_route
-from .manifest import load_manifest, new_manifest, save_manifest, status_counts
+from .manifest import (
+    binding_error,
+    bound_source_key,
+    load_manifest,
+    new_manifest,
+    save_manifest,
+    source_block,
+    status_counts,
+)
 from .markdown import render_document_markdown, render_media_markdown, title_from_path
+from .media_stages import (
+    STAGE_ASR,
+    STAGE_FRAMES,
+    STATE_FAILED,
+    STATE_INCOMPLETE,
+    STATE_NOT_REQUESTED,
+    STATE_SUCCESSFUL,
+    STATE_SUCCESSFUL_EMPTY,
+    completion_status,
+    is_video_extension,
+    legacy_stage_records,
+    requested_stages,
+    reusable_stages,
+    sort_stages,
+    stage_failure_codes,
+    stage_plan,
+    stage_record,
+)
 from .office_security import REFERENCED_OFFICE_EXTENSIONS
 from .paths import atomic_write, output_path_for
 from .pdf_preflight import PdfPasswordRequired, inspect_pdf_encryption
@@ -73,13 +99,22 @@ def _parser() -> argparse.ArgumentParser:
     for command in ("inspect", "import"):
         child = subparsers.add_parser(command)
         child.add_argument("source")
-        child.add_argument("--vault-root", type=Path)
-        child.add_argument("--output-dir", type=Path)
+        child.add_argument(
+            "--output-dir",
+            type=Path,
+            help="Corpus directory: absolute, or relative to the working directory.",
+        )
         child.add_argument("--config", type=Path)
         child.add_argument("--cache-dir", type=Path)
         child.add_argument("--huggingface-cache-dir", type=Path)
         child.add_argument("--asset-mode", choices=["reference", "copy"])
         child.add_argument("--frame-mode", choices=["none", "text", "text-and-images", "images"])
+        child.add_argument(
+            "--media-stages",
+            default=None,
+            metavar="asr,frames",
+            help="Run only the selected media stages (default: asr,frames).",
+        )
         child.add_argument("--ebook-image-policy", choices=["skip", "referenced", "ocr"])
         child.add_argument("--ebook-image-policies-file", type=Path)
         child.add_argument("--ebook-format-preference")
@@ -95,6 +130,24 @@ def _parser() -> argparse.ArgumentParser:
         child.add_argument("--layout", choices=["mirror", "mapped"])
         child.add_argument("--language")
         child.add_argument("--ocr-language")
+        child.add_argument(
+            "--ocr-document-engine",
+            choices=sorted(OCR_ENGINES),
+            help="OCR engine for PDFs and images (default: tesseract).",
+        )
+        child.add_argument(
+            "--ocr-frame-engine",
+            choices=sorted(OCR_ENGINES),
+            help="OCR engine for sampled video frames (default: off).",
+        )
+        child.add_argument(
+            "--ocr-document-chain",
+            help="Comma-separated escalation engines for flagged document pages.",
+        )
+        child.add_argument(
+            "--ocr-frame-chain",
+            help="Comma-separated escalation engines for flagged video frames.",
+        )
         child.add_argument(
             "--transcription-policy", choices=["prefer-existing", "missing", "force"]
         )
@@ -118,11 +171,58 @@ def _parser() -> argparse.ArgumentParser:
     validate = subparsers.add_parser("validate")
     validate.add_argument("--output-dir", type=Path, required=True)
     validate.add_argument("--source", type=Path)
+    validate.add_argument(
+        "--strict",
+        action="store_true",
+        help=(
+            "Fail when a requested build stage or approved fallback is incomplete. "
+            "By default incompleteness is reported without a failure exit."
+        ),
+    )
     validate.add_argument("--json", action="store_true", dest="json_output")
 
     status = subparsers.add_parser("status")
     status.add_argument("--output-dir", type=Path, required=True)
     status.add_argument("--json", action="store_true", dest="json_output")
+
+    prune = subparsers.add_parser(
+        "prune",
+        help="Remove owned output for sources recorded as missing. Dry-run by default.",
+    )
+    prune.add_argument("--output-dir", type=Path, required=True)
+    prune.add_argument(
+        "--source",
+        type=Path,
+        help=(
+            "Source root used to prove a missing entry is still gone. Defaults to "
+            "the corpus's bound local source and must match that binding."
+        ),
+    )
+    prune.add_argument(
+        "--remove",
+        action="store_true",
+        help="Actually remove missing entries' owned output instead of only reporting.",
+    )
+    prune.add_argument(
+        "--confirmed",
+        action="store_true",
+        help="Required with --remove to delete files.",
+    )
+    prune.add_argument("--json", action="store_true", dest="json_output")
+
+    rebind = subparsers.add_parser(
+        "rebind",
+        help="Point an existing corpus manifest at its current source without processing.",
+    )
+    rebind.add_argument("--output-dir", type=Path, required=True)
+    rebind.add_argument("--source", type=Path, required=True)
+    rebind.add_argument(
+        "--confirmed",
+        action="store_true",
+        help="Required to rewrite the manifest binding.",
+    )
+    rebind.add_argument("--json", action="store_true", dest="json_output")
+
     compare = subparsers.add_parser("compare-transcripts")
     compare.add_argument("canonical", type=Path)
     compare.add_argument("variant", type=Path)
@@ -166,12 +266,12 @@ def _parser() -> argparse.ArgumentParser:
 def _overrides(args: argparse.Namespace) -> dict[str, Any]:
     names = (
         "source",
-        "vault_root",
         "output_dir",
         "cache_dir",
         "huggingface_cache_dir",
         "asset_mode",
         "frame_mode",
+        "media_stages",
         "ebook_image_policy",
         "ebook_format_preference",
         "ebook_mobi_backend",
@@ -186,6 +286,10 @@ def _overrides(args: argparse.Namespace) -> dict[str, Any]:
         "layout",
         "language",
         "ocr_language",
+        "ocr_document_engine",
+        "ocr_frame_engine",
+        "ocr_document_chain",
+        "ocr_frame_chain",
         "transcription_policy",
         "asr_profile",
         "asr_profile_dir",
@@ -298,6 +402,7 @@ def _inspect(
             "kind": source.kind,
             "path": str(source.local_path) if source.local_path else None,
             "uri": source.source_uri,
+            "canonical": source_block(source).get("canonical"),
         },
         "destination": str(config.output_root),
         "counts": dict(sorted(counts.items())),
@@ -308,6 +413,7 @@ def _inspect(
         "diagnostics": [item.public_dict() for item in diagnostics],
         "would_write": ["index.md", "catalog.md", "manifest.json"],
         "existing_output": _inspect_existing_output(config, items),
+        "binding": _inspect_binding(manifest, source_block(source)),
         "conflict_groups": analyze_conflicts(
             items,
             candidate_paths,
@@ -316,6 +422,8 @@ def _inspect(
             ignored_sources=associated_vtt | set(ebook_aliases),
         ),
         "pdf_preflight": pdf_preflight,
+        "ocr": config.ocr_plan(),
+        "media_stage_plan": _media_stage_plan(config, items, manifest),
         "ebooks": {
             item.source_path: {
                 "format": item.extension.lstrip("."),
@@ -348,6 +456,51 @@ def _load_conflict_decisions(path: Path | None) -> dict[str, str]:
     ):
         raise ConfigError("Conflict decisions must be a JSON object of output path to source path")
     return data
+
+
+def _inspect_binding(
+    manifest: dict[str, Any] | None, current_source: dict[str, Any]
+) -> dict[str, Any]:
+    """Report whether the destination is bound to a different source."""
+
+    current = current_source.get("canonical")
+    if manifest is None:
+        return {"bound": None, "requested": current, "mismatch": False}
+    recorded = bound_source_key(manifest)
+    error = binding_error(manifest, current_source)
+    return {
+        "bound": recorded,
+        "requested": current,
+        "mismatch": error is not None,
+        "error": error,
+    }
+
+
+def _media_stage_plan(
+    config: Config,
+    items: list[SourceItem],
+    manifest: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Summarise requested stages and per-item plan for inspect and dry-run."""
+
+    previous_by_source: dict[str, dict[str, Any]] = {}
+    if manifest is not None:
+        previous_by_source = {
+            str(entry.get("source_path")): entry
+            for entry in manifest.get("items", [])
+            if isinstance(entry, dict)
+        }
+    per_item: dict[str, Any] = {}
+    for item in items:
+        if item.kind != "media":
+            continue
+        per_item[item.source_path] = stage_plan(
+            config, item, previous_by_source.get(item.source_path)
+        )
+    return {
+        "requested": sort_stages(config.media_stages),
+        "items": per_item,
+    }
 
 
 def _inspect_existing_output(config: Config, items: list[SourceItem]) -> dict[str, Any]:
@@ -582,144 +735,21 @@ def _process_item(
     progress: ProgressReporter | None = None,
     output_path: Path | None = None,
 ) -> tuple[str, dict[str, Any]]:
+    if item.kind == "media":
+        return _run_media_stages(
+            item,
+            items,
+            config,
+            output_root,
+            config._stage_previous,
+            progress,
+        )
+
     title = title_from_path(item.source_path)
-    visual_results: dict[str, dict[str, Any]] = {}
     events: list[DocumentEvent] = []
     errors: list[str] = []
     cache_path: str | None = None
     office_details: dict[str, Any] = {}
-
-    if item.kind == "media":
-        vtt = _matching_vtt(item, items)
-        use_vtt = vtt is not None and config.transcription_policy != "force"
-        if use_vtt and vtt and vtt.absolute_path:
-            events = _vtt_events(vtt.absolute_path)
-            status = "complete"
-            provider = "existing"
-            if progress:
-                progress.emit(
-                    "transcription",
-                    "complete",
-                    result="reused",
-                    source=item.source_path,
-                    provider=provider,
-                )
-        elif config.transcription_provider in {"existing", "off"}:
-            events = []
-            status = "partial"
-            provider = config.transcription_provider
-            errors.append("No reusable transcript is available and ASR is disabled")
-            if progress:
-                progress.emit(
-                    "transcription",
-                    "complete",
-                    result="partial",
-                    source=item.source_path,
-                    provider=provider,
-                )
-        else:
-            started = time.monotonic()
-            if progress:
-                progress.emit(
-                    "transcription",
-                    "start",
-                    source=item.source_path,
-                    provider=config.transcription_provider,
-                )
-            try:
-                result = convert_media(_source_value(item), config, item.extension)
-            except Exception:
-                if progress:
-                    progress.emit(
-                        "transcription",
-                        "failed",
-                        source=item.source_path,
-                        elapsed=f"{time.monotonic() - started:.1f}s",
-                    )
-                raise
-            status, errors = _conversion_status(result)
-            document = result.document
-            events = list(iter_events(document))
-            cache_path = _cache_docling(
-                document,
-                item,
-                config,
-                exclude_images=item.extension in VIDEO_EXTENSIONS,
-            )
-            provider = config.transcription_provider
-            if progress:
-                progress.emit(
-                    "transcription",
-                    "complete",
-                    result=status,
-                    source=item.source_path,
-                    provider=provider,
-                    elapsed=f"{time.monotonic() - started:.1f}s",
-                )
-            if item.extension in VIDEO_EXTENSIONS:
-                for event in events:
-                    if event.kind != "picture":
-                        continue
-                    visual: dict[str, Any] = {}
-                    if config.frame_mode in {"text-and-images", "images"}:
-                        identity = (
-                            item.sha256 or hashlib.sha256(item.source_path.encode()).hexdigest()
-                        )
-                        event_hash = hashlib.sha256(event.event_id.encode()).hexdigest()[:12]
-                        image_relative = (
-                            Path("assets")
-                            / f"{Path(item.source_path).stem}-{identity[:8]}"
-                            / f"{event_hash}.png"
-                        )
-                        save_picture(
-                            document,
-                            event.item,
-                            output_root / image_relative,
-                            output_root,
-                        )
-                        visual["image_path"] = image_relative.as_posix()
-                    if config.frame_mode in {"text", "text-and-images"}:
-                        ocr_started = time.monotonic()
-                        if progress:
-                            progress.emit(
-                                "ocr",
-                                "start",
-                                detail=True,
-                                source=item.source_path,
-                                frame=event.event_id,
-                                engine=config.ocr_engine or "default",
-                            )
-                        visual.update(recognize_picture(document, event.item, config))
-                        if progress:
-                            progress.emit(
-                                "ocr",
-                                "complete",
-                                detail=True,
-                                source=item.source_path,
-                                frame=event.event_id,
-                                elapsed=f"{time.monotonic() - ocr_started:.1f}s",
-                            )
-                    visual_results[event.event_id] = visual
-        metadata = _metadata(item, config, status, "media_transcript")
-        metadata["transcription_provider"] = provider
-        text = render_media_markdown(
-            title=title,
-            metadata=metadata,
-            events=events,
-            visual_text=visual_results,
-        )
-        details = {
-            "status": status,
-            "errors": errors,
-            "transcription_provider": provider,
-            "transcription_model": config.transcription_model,
-            "events": [event.manifest_dict() for event in events],
-            "frame_count": sum(event.kind == "picture" for event in events),
-            "frames_with_text": sum(bool(value.get("text")) for value in visual_results.values()),
-            "ocr": visual_results,
-            "cache_path": cache_path,
-        }
-        return text, details
 
     if item.kind == "document":
         started = time.monotonic()
@@ -728,8 +758,9 @@ def _process_item(
                 "document",
                 "start",
                 source=item.source_path,
-                engine=config.ocr_engine or "docling",
+                engine=config.ocr_document_engine or "docling",
             )
+        result: Any = None
         try:
             if is_ebook_extension(item.extension):
                 if output_path is None:
@@ -745,21 +776,35 @@ def _process_item(
                 cache_path = None
                 route = "docling-ebook"
             else:
-                result = convert_document(_source_value(item), config, progress=progress)
+                result = convert_document(
+                    _source_value(item),
+                    config,
+                    progress=progress,
+                    output_path=output_path,
+                    output_root=output_root,
+                )
                 status, errors = _conversion_status(result)
                 document = result.document
                 cache_path = _cache_docling(document, item, config)
+                fallback_details = dict(getattr(result, "details", {}) or {})
                 if (
                     item.extension in REFERENCED_OFFICE_EXTENSIONS
                     and output_path is not None
                     and hasattr(document, "save_as_markdown")
+                    and not fallback_details.get("assets")
                 ):
                     body, office_details = export_office_referenced_markdown(
                         document, output_path, output_root
                     )
+                    # Preserve fallback-only reporting (for example external
+                    # images that were safely skipped) alongside the export.
+                    for key in ("fallback_warnings", "fallback_external_images",
+                                "fallback_missing_assets", "office_external_images"):
+                        if key in fallback_details:
+                            office_details[key] = fallback_details[key]
                 else:
                     body = export_markdown(document)
-                    office_details = {}
+                    office_details = fallback_details
                 ebook_details = {}
                 route = str(getattr(result, "route", "docling"))
         except Exception:
@@ -780,7 +825,7 @@ def _process_item(
                 route=route,
                 elapsed=f"{time.monotonic() - started:.1f}s",
             )
-        details = {
+        details: dict[str, Any] = {
             "status": status,
             "errors": errors,
             "warnings": list(ebook_details.get("ebook_warnings", [])),
@@ -788,8 +833,19 @@ def _process_item(
             "content_sha256": normalized_text_hash(body),
             "conversion_route": route,
         }
+        ocr_provenance = getattr(result, "provenance", None) if route == "ocr" else None
+        if isinstance(ocr_provenance, dict) and ocr_provenance:
+            details["ocr_provenance"] = ocr_provenance
         details.update(ebook_details)
         details.update(office_details)
+        details["warnings"] = list(
+            dict.fromkeys(
+                [
+                    *details["warnings"],
+                    *office_details.get("fallback_warnings", []),
+                ]
+            )
+        )
         return render_document_markdown(
             title=title,
             metadata=_metadata(item, config, status, "document"),
@@ -1004,6 +1060,394 @@ def _auto_route_matches(previous: dict[str, Any], config: Config) -> bool:
     return all(key in previous and previous[key] == value for key, value in expected.items())
 
 
+def _track_from_manifest(value: Any) -> Track | None:
+    if not isinstance(value, dict):
+        return None
+    return Track(
+        start_time=value.get("start_time"),
+        end_time=value.get("end_time"),
+        voice=value.get("voice"),
+    )
+
+
+def _media_stage_skip_reason(stage: str, config: Config, item: SourceItem) -> str | None:
+    """Return why a selected stage cannot run for this item, or ``None``."""
+
+    if stage == STAGE_ASR and config.transcription_provider == "off":
+        return "transcription_provider=off"
+    if stage == STAGE_FRAMES:
+        if not is_video_extension(item.extension):
+            return "source is not a video"
+        if config.frame_mode == "none":
+            return "frame_mode=none"
+    return None
+
+
+def _reused_stage_record(
+    name: str,
+    previous_stage: dict[str, Any],
+    *,
+    base: dict[str, Any],
+) -> dict[str, Any]:
+    """Carry a previously successful stage forward unchanged."""
+
+    record = dict(previous_stage)
+    record["status"] = previous_stage.get("status", STATE_SUCCESSFUL)
+    for key in ("transcription_provider", "cache_path"):
+        if key in base:
+            record[key] = base[key]
+    return record
+
+
+def _prior_stage_payload(
+    name: str,
+    previous: dict[str, Any] | None,
+    previous_stage: dict[str, Any],
+) -> dict[str, Any]:
+    """Extract a retained stage's rendered payload from the previous run."""
+
+    payload: dict[str, Any] = {}
+    if not previous:
+        return payload
+    if name == STAGE_ASR:
+        payload["events"] = [
+            dict(event) for event in previous.get("asr_events", previous.get("events", []))
+        ]
+        payload["provider"] = previous_stage.get(
+            "transcription_provider", previous.get("transcription_provider")
+        )
+    elif name == STAGE_FRAMES:
+        payload["visual"] = {
+            str(key): dict(value)
+            for key, value in (previous.get("frame_ocr") or {}).items()
+            if isinstance(value, dict)
+        }
+    return payload
+
+
+def _media_output_path(
+    item: SourceItem,
+    config: Config,
+    previous: dict[str, Any] | None,
+    planned_relative: str,
+    output_root: Path,
+    source_hash: str,
+) -> Path:
+    """Resolve the markdown path without combining two source versions.
+
+    When the source hash changed, the old artifact is a different version. Its
+    owned output is kept untouched and the new version is written to a path
+    disambiguated by the new hash prefix, so one file never mixes versions.
+    """
+
+    if planned_relative == normalized_output_path(_output_source_path(item, config)):
+        output_path = output_path_for(
+            _output_source_path(item, config), output_root, source_hash
+        )
+    else:
+        output_path = output_path_for(planned_relative, output_root, source_hash)
+    previous_hash = (previous or {}).get("source_sha256")
+    previous_output = (previous or {}).get("output_path")
+    if previous and previous_hash and previous_hash != item.sha256 and previous_output:
+        previous_path = (output_root / str(previous_output)).resolve()
+        if output_path.resolve() == previous_path:
+            output_path = output_path.with_name(
+                f"{output_path.stem}-{source_hash[:8]}{output_path.suffix}"
+            )
+    return output_path
+
+
+def _run_media_stages(
+    item: SourceItem,
+    items: list[SourceItem],
+    resolved_config: Config,
+    output_root: Path,
+    previous: dict[str, Any] | None,
+    progress: ProgressReporter | None,
+) -> tuple[str, dict[str, Any]]:
+    """Run only the stages selected for this item, preserving prior success.
+
+    Returns the rendered Markdown, the record details, the per-stage records,
+    and whether any requested stage failed or is incomplete.
+    """
+
+    requested = requested_stages(resolved_config, item)
+    prior_stages = legacy_stage_records(previous) if previous else {}
+    same_hash = (
+        previous is not None and previous.get("source_sha256") == item.sha256
+    )
+    retained = reusable_stages(previous, item.sha256) if same_hash else {}
+
+    asr_events: list[dict[str, Any]] = []
+    visual_results: dict[str, dict[str, Any]] = {}
+    provider: str | None = None
+    cache_path: str | None = None
+    stage_records: dict[str, dict[str, Any]] = {}
+    errors: list[str] = []
+
+    need_asr = STAGE_ASR in requested and STAGE_ASR not in retained
+    need_frames = STAGE_FRAMES in requested and STAGE_FRAMES not in retained
+
+    # Load retained stages first so a fresh stage can be merged beside them.
+    if STAGE_ASR in retained:
+        carried = _prior_stage_payload(STAGE_ASR, previous, retained[STAGE_ASR])
+        asr_events = carried.get("events", [])
+        provider = carried.get("provider")
+        cache_path = retained[STAGE_ASR].get("cache_path", (previous or {}).get("cache_path"))
+    if STAGE_FRAMES in retained:
+        carried = _prior_stage_payload(STAGE_FRAMES, previous, retained[STAGE_FRAMES])
+        visual_results = carried.get("visual", {})
+
+    # A page VTT always supplies ASR unless the policy forces a fresh pass.
+    vtt = _matching_vtt(item, items)
+    use_vtt = (
+        vtt is not None
+        and vtt.absolute_path
+        and resolved_config.transcription_policy != "force"
+    )
+
+    if need_asr:
+        if use_vtt and vtt and vtt.absolute_path:
+            asr_events = [
+                event.manifest_dict() for event in _vtt_events(vtt.absolute_path)
+            ]
+            provider = "existing"
+            state = STATE_SUCCESSFUL_EMPTY if not asr_events else STATE_SUCCESSFUL
+            stage_records[STAGE_ASR] = stage_record(
+                state, source_sha256=item.sha256, transcription_provider=provider
+            )
+            if progress:
+                progress.emit(
+                    "transcription",
+                    "complete",
+                    result="reused",
+                    source=item.source_path,
+                    provider=provider,
+                )
+        elif resolved_config.transcription_provider in {"existing", "off"}:
+            provider = resolved_config.transcription_provider
+            errors.append("No reusable transcript is available and ASR is disabled")
+            stage_records[STAGE_ASR] = stage_record(
+                STATE_FAILED,
+                source_sha256=item.sha256,
+                transcription_provider=provider,
+                reason="no reusable transcript and ASR disabled",
+            )
+            if progress:
+                progress.emit(
+                    "transcription",
+                    "complete",
+                    result="failed",
+                    source=item.source_path,
+                    provider=provider,
+                )
+        else:
+            started = time.monotonic()
+            if progress:
+                progress.emit(
+                    "transcription",
+                    "start",
+                    source=item.source_path,
+                    provider=resolved_config.transcription_provider,
+                )
+            try:
+                result = convert_media(
+                    _source_value(item), resolved_config, item.extension, sample_frames=False
+                )
+            except Exception:
+                if progress:
+                    progress.emit(
+                        "transcription",
+                        "failed",
+                        source=item.source_path,
+                        elapsed=f"{time.monotonic() - started:.1f}s",
+                    )
+                raise
+            status, status_errors = _conversion_status(result)
+            errors.extend(status_errors)
+            document = result.document
+            cache_path = _cache_docling(
+                document, item, resolved_config, exclude_images=True
+            )
+            provider = resolved_config.transcription_provider
+            asr_events = [
+                event.manifest_dict()
+                for event in iter_events(document)
+                if event.kind == "text"
+            ]
+            empty = not any(event.get("text") for event in asr_events)
+            if status == "failed" or status == "partial":
+                state = STATE_FAILED if status == "failed" else STATE_INCOMPLETE
+            else:
+                state = STATE_SUCCESSFUL_EMPTY if empty else STATE_SUCCESSFUL
+            stage_records[STAGE_ASR] = stage_record(
+                state,
+                source_sha256=item.sha256,
+                transcription_provider=provider,
+                empty=empty,
+                cache_path=cache_path,
+            )
+            if progress:
+                progress.emit(
+                    "transcription",
+                    "complete",
+                    result=state,
+                    source=item.source_path,
+                    provider=provider,
+                    elapsed=f"{time.monotonic() - started:.1f}s",
+                )
+
+    if need_frames:
+        started = time.monotonic()
+        if progress:
+            progress.emit("frames", "start", source=item.source_path)
+        frame_result = convert_frames(_source_value(item), resolved_config, item.extension)
+        frame_events = list(iter_events(frame_result.document))
+        frame_error: list[str] = []
+        for event in frame_events:
+            if event.kind != "picture":
+                continue
+            visual: dict[str, Any] = {}
+            if resolved_config.frame_mode in {"text-and-images", "images"}:
+                identity = item.sha256 or hashlib.sha256(item.source_path.encode()).hexdigest()
+                event_hash = hashlib.sha256(event.event_id.encode()).hexdigest()[:12]
+                image_relative = (
+                    Path("assets")
+                    / f"{Path(item.source_path).stem}-{identity[:8]}"
+                    / f"{event_hash}.png"
+                )
+                save_picture(
+                    frame_result.document,
+                    event.item,
+                    output_root / image_relative,
+                    output_root,
+                )
+                visual["image_path"] = image_relative.as_posix()
+            if resolved_config.frame_mode in {"text", "text-and-images"}:
+                ocr_started = time.monotonic()
+                if progress:
+                    progress.emit(
+                        "ocr",
+                        "start",
+                        detail=True,
+                        source=item.source_path,
+                        frame=event.event_id,
+                        engine=resolved_config.ocr_frame_engine
+                        or resolved_config.ocr_engine
+                        or "default",
+                    )
+                try:
+                    visual.update(
+                        recognize_picture(frame_result.document, event.item, resolved_config)
+                    )
+                except Exception as exc:
+                    frame_error.append(f"Frame OCR failed for {event.event_id}: {exc}")
+                if progress:
+                    progress.emit(
+                        "ocr",
+                        "complete",
+                        detail=True,
+                        source=item.source_path,
+                        frame=event.event_id,
+                        elapsed=f"{time.monotonic() - ocr_started:.1f}s",
+                    )
+            visual_results[event.event_id] = visual
+        frame_count = len(visual_results)
+        if frame_error:
+            errors.extend(frame_error)
+            state = STATE_INCOMPLETE
+        else:
+            state = STATE_SUCCESSFUL_EMPTY if not frame_count else STATE_SUCCESSFUL
+        stage_records[STAGE_FRAMES] = stage_record(
+            state,
+            source_sha256=item.sha256,
+            frame_count=frame_count,
+            frames_with_text=sum(
+                bool(value.get("text")) for value in visual_results.values()
+            ),
+            cache_path=None,
+        )
+        if progress:
+            progress.emit(
+                "frames",
+                "complete",
+                result=state,
+                source=item.source_path,
+                elapsed=f"{time.monotonic() - started:.1f}s",
+            )
+
+    # Retained stages keep their prior record; unselected stages are recorded so
+    # a later run can distinguish "not requested" from "failed".
+    for name in STAGE_ASR, STAGE_FRAMES:
+        if name in retained:
+            stage_records[name] = _reused_stage_record(
+                name,
+                retained[name],
+                base={"transcription_provider": provider, "cache_path": cache_path},
+            )
+        elif name not in stage_records:
+            if name in requested:
+                reason = _media_stage_skip_reason(name, resolved_config, item)
+                stage_records[name] = stage_record(
+                    STATE_FAILED,
+                    source_sha256=item.sha256,
+                    reason=reason or "stage did not run",
+                )
+            elif name in prior_stages and not same_hash:
+                stage_records[name] = stage_record(
+                    STATE_NOT_REQUESTED,
+                    source_sha256=item.sha256,
+                    reason="source hash changed; prior output not combined",
+                )
+            else:
+                stage_records[name] = stage_record(
+                    STATE_NOT_REQUESTED, source_sha256=item.sha256
+                )
+
+    overall = completion_status(stage_records, expected=requested)
+    if not requested:
+        overall = "complete"
+
+    # Render only the retained or requested stages; a frames-only pass has no
+    # transcript events and must not invent them.
+    all_events = [
+        DocumentEvent(
+            event_id=str(event.get("event_id")),
+            kind=str(event.get("kind")),
+            text=str(event.get("text", "")),
+            track=_track_from_manifest(event.get("track")),
+            item=None,
+        )
+        for event in asr_events
+    ]
+    metadata = _metadata(item, resolved_config, overall, "media_transcript")
+    if provider:
+        metadata["transcription_provider"] = provider
+    text = render_media_markdown(
+        title=title_from_path(item.source_path),
+        metadata=metadata,
+        events=all_events,
+        visual_text=visual_results,
+    )
+    details = {
+        "status": overall,
+        "errors": errors,
+        "transcription_provider": provider,
+        "transcription_model": resolved_config.transcription_model,
+        "stages": stage_records,
+        "requested_stages": requested,
+        "asr_events": asr_events,
+        "events": asr_events,
+        "frame_ocr": visual_results,
+        "frame_count": len(visual_results),
+        "frames_with_text": sum(
+            bool(value.get("text")) for value in visual_results.values()
+        ),
+        "cache_path": cache_path,
+    }
+    return text, details
+
+
 def _run_import(
     config: Config,
     items: list[SourceItem],
@@ -1046,18 +1490,24 @@ def _run_import(
         )
     duplicate_aliases.update(selected_aliases)
 
-    output_root.mkdir(parents=True, exist_ok=True)
-    config.cache_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = output_root / "manifest.json"
     source = resolve_source(config.source)
-    manifest = new_manifest(
-        config.public_dict(),
-        {
-            "path": str(source.local_path) if source.local_path else None,
-            "uri": source.source_uri,
-            "kind": source.kind,
-        },
-    )
+    current_source = source_block(source)
+    # Refuse a destination bound to another source before the output root,
+    # cache directory, or manifest is touched. This runs for dry-run and live.
+    if manifest_path.exists():
+        try:
+            existing = load_manifest(manifest_path)
+        except ValueError:
+            existing = None
+        if existing is not None:
+            error = binding_error(existing, current_source)
+            if error is not None:
+                raise ConfigError(error)
+
+    output_root.mkdir(parents=True, exist_ok=True)
+    config.cache_dir.mkdir(parents=True, exist_ok=True)
+    manifest = new_manifest(config.public_dict(), current_source)
     if manifest_path.exists():
         old_manifest = load_manifest(manifest_path)
         old_by_source = {
@@ -1187,6 +1637,16 @@ def _run_import(
                 output_path = output_path_for(planned_relative, output_root, source_hash)
             relative_output = output_path.relative_to(output_root).as_posix()
             previous = old_by_source.get(item.source_path)
+            if item.kind == "media":
+                output_path = _media_output_path(
+                    item,
+                    config,
+                    previous,
+                    planned_relative,
+                    output_root,
+                    source_hash,
+                )
+                relative_output = output_path.relative_to(output_root).as_posix()
             resolved_config = config
             route_diagnostics: list[Diagnostic] = []
             if item.kind == "media":
@@ -1224,7 +1684,8 @@ def _run_import(
                         if diagnostic.level == "warning"
                     )
             if (
-                same_profile
+                item.kind != "media"
+                and same_profile
                 and previous
                 and previous.get("source_sha256") == item.sha256
                 and previous.get("output_path") == relative_output
@@ -1236,6 +1697,12 @@ def _run_import(
             ):
                 reused = dict(previous)
                 reused["resumed"] = True
+                # A record previously marked missing (source temporarily gone)
+                # returns to its successful state when the source is present
+                # again and all hashes still match.
+                if reused.get("status") == "missing":
+                    reused["status"] = "complete"
+                reused.pop("stale", None)
                 manifest["items"].append(reused)
                 save_manifest(manifest_path, manifest, output_root)
                 if progress:
@@ -1315,10 +1782,15 @@ def _run_import(
                     )
                 continue
             try:
+                stage_config = (
+                    replace(resolved_config, _stage_previous=previous)
+                    if item.kind == "media"
+                    else resolved_config
+                )
                 text, details = _process_item(
                     item,
                     items,
-                    resolved_config,
+                    stage_config,
                     output_root,
                     progress,
                     output_path,
@@ -1386,6 +1858,29 @@ def _run_import(
                 previous_bytes = destination.read_bytes() if destination.is_file() else None
                 asset_writes.append((destination, previous_bytes, asset_payload))
                 atomic_write(destination, asset_payload, [output_root])
+            if item.kind == "media" and details.get("status") == "failed":
+                # A requested media stage failed. Keep any previous successful
+                # artifact untouched and record the failure; do not write a
+                # partial version over it.
+                record.update(details)
+                record["errors"].extend(
+                    stage_failure_codes(details, expected_stages=details.get("requested_stages"))
+                )
+                if previous:
+                    record["retained_output_path"] = previous.get("output_path")
+                    record["retained_output_sha256"] = previous.get("output_sha256")
+                manifest["items"].append(record)
+                save_manifest(manifest_path, manifest, output_root)
+                if progress:
+                    progress.emit(
+                        "item",
+                        "complete",
+                        index=index,
+                        total=total,
+                        result="failed",
+                        source=item.source_path,
+                    )
+                continue
             atomic_write(output_path, text, [output_root])
             record.update(details)
             if item.kind == "media":
@@ -1437,6 +1932,18 @@ def _run_import(
                     "errors": [_safe_error_message(exc, config)],
                 }
             )
+            if item.kind == "media" and previous and previous.get("output_path"):
+                record["retained_output_path"] = previous.get("output_path")
+                record["retained_output_sha256"] = previous.get("output_sha256")
+                record["requested_stages"] = requested_stages(resolved_config, item)
+                stage = STAGE_ASR
+                record["stages"] = {
+                    stage: stage_record(
+                        STATE_FAILED,
+                        source_sha256=item.sha256,
+                        reason=_safe_error_message(exc, config),
+                    )
+                }
         manifest["items"].append(record)
         save_manifest(manifest_path, manifest, output_root)
         if progress:
@@ -1451,65 +1958,25 @@ def _run_import(
 
     current_sources = {item.source_path for item in items}
     if progress:
-        progress.emit("stale-cleanup", "start")
-    stale_removed = 0
-    stale_conflicts = 0
+        progress.emit("missing-mark", "start")
+    missing_marked = 0
     for source_path, previous in old_by_source.items():
         if managed_kinds is not None and previous.get("kind") not in managed_kinds:
             continue
-        if source_path in current_sources or not previous.get("output_path"):
+        if source_path in current_sources:
             continue
-        stale_path = (output_root / str(previous["output_path"])).resolve()
-        expected_hash = previous.get("output_sha256")
-        stale_record = dict(previous)
-        asset_label = _asset_label(str(previous.get("source_path", ""))).lower()
-        markdown_removed = False
-        if (
-            stale_path.exists()
-            and expected_hash
-            and sha256_file(stale_path) == expected_hash
-            and 'importer: "media-import"'
-            in stale_path.read_text(encoding="utf-8", errors="replace")
-        ):
-            stale_path.unlink()
-            markdown_removed = True
-        elif stale_path.exists():
-            stale_record.update(
-                {
-                    "status": "conflict",
-                    "stale": True,
-                    "errors": ["Stale owned output was modified; refusing to remove"],
-                }
-            )
-            stale_conflicts += 1
-            manifest["items"].append(stale_record)
-            save_manifest(manifest_path, manifest, output_root)
-            continue
-        asset_removed, asset_conflicts = _remove_owned_assets(previous, output_root)
-        if asset_conflicts:
-            stale_record.update(
-                {
-                    "status": "conflict",
-                    "stale": True,
-                    "errors": [
-                        f"Stale {asset_label} assets could not be removed: "
-                        + ", ".join(asset_conflicts)
-                    ],
-                }
-            )
-            stale_conflicts += 1
-        else:
-            stale_record.update({"status": "removed", "stale": True})
-        stale_removed += int(markdown_removed) + asset_removed
-        manifest["items"].append(stale_record)
+        # Default behaviour keeps a vanished source visible as `missing` and
+        # leaves its owned output untouched. Removal is a separate, explicit
+        # `prune` step so a transient unmount cannot silently delete a corpus.
+        missing_record = dict(previous)
+        missing_record.update({"status": "missing", "stale": True})
+        missing_record.pop("errors", None)
+        if str(previous.get("status")) != "missing":
+            missing_marked += 1
+        manifest["items"].append(missing_record)
         save_manifest(manifest_path, manifest, output_root)
     if progress:
-        progress.emit(
-            "stale-cleanup",
-            "complete",
-            removed=stale_removed,
-            conflicts=stale_conflicts,
-        )
+        progress.emit("missing-mark", "complete", marked=missing_marked)
 
     if progress:
         progress.emit("indexes", "start")
@@ -1517,7 +1984,7 @@ def _run_import(
     if progress:
         progress.emit("indexes", "complete")
         progress.emit("validation", "start")
-    validation = validate_corpus(output_root, source.local_path)
+    validation = validate_corpus(output_root, source.local_path, persist=True)
     if progress:
         progress.emit("validation", "complete", result=validation["status"])
         progress.emit("import", "complete", result=validation["status"])
@@ -1536,7 +2003,8 @@ def _refresh_indexes(config: Config) -> dict[str, Any]:
         raise ConfigError("Cannot refresh indexes without an existing manifest")
     manifest = load_manifest(manifest_path)
     _write_indexes(config.output_root, manifest.get("items", []))
-    validation = validate_corpus(config.output_root, None)
+    # `--only indexes` is an import invocation, so it persists the report.
+    validation = validate_corpus(config.output_root, None, persist=True)
     return {
         "message": "Indexes refreshed",
         "output_dir": str(config.output_root),
@@ -1571,6 +2039,609 @@ def _parse_branch_spec(value: str) -> tuple[str, ProfileBranch]:
     provider, model, device = (part.casefold() for part in parts)
     validate_branch_engine(name, provider, device)
     return name, ProfileBranch(provider=provider, model=model, device=device)
+
+
+def _missing_entries(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return records whose source vanished and that still own output."""
+
+    entries: list[dict[str, Any]] = []
+    for item in manifest.get("items", []):
+        if str(item.get("status")) != "missing":
+            continue
+        entries.append(item)
+    return entries
+
+
+def _relative_target(output_root: Path, relative: str) -> tuple[Path | None, str | None]:
+    """Resolve a stored relative path safely, refusing symlinks and escapes.
+
+    A recorded relative path is only trusted if it stays inside the corpus root
+    and no path component is a symlink. This stops a prune or rebind from
+    following a crafted link out of the corpus, or writing through one.
+    """
+
+    rel = Path(relative)
+    if rel.is_absolute() or ".." in rel.parts:
+        return None, f"path escapes corpus root: {relative}"
+    candidate = output_root / rel
+    current = output_root
+    for part in rel.parts:
+        current = current / part
+        if current.is_symlink():
+            return None, f"path traverses a symlink: {relative}"
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(output_root):
+        return None, f"path resolves outside corpus root: {relative}"
+    return resolved, None
+
+
+def _owned_outputs(records: list[dict[str, Any]]) -> dict[str, list[int]]:
+    """Map each owned output/asset path to the record indices that reference it.
+
+    A relative path is "shared" when more than one record claims it, so a prune
+    must never delete a file another surviving record still points at.
+    """
+
+    owners: dict[str, list[int]] = {}
+    for index, record in enumerate(records):
+        relative = record.get("output_path")
+        if relative:
+            owners.setdefault(str(relative), []).append(index)
+        for asset in record.get("assets", []):
+            path = asset.get("path")
+            if path:
+                owners.setdefault(str(path), []).append(index)
+    return owners
+
+
+def _purge_marker_path(output_root: Path) -> Path:
+    return output_root / "manifest.purged.json"
+
+
+def _load_purged(output_root: Path) -> list[str]:
+    path = _purge_marker_path(output_root)
+    if not path.is_file():
+        return []
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    if isinstance(value, dict) and isinstance(value.get("sources"), list):
+        return [str(item) for item in value["sources"]]
+    return []
+
+
+def _save_purged(output_root: Path, sources: list[str]) -> None:
+    atomic_write(
+        _purge_marker_path(output_root),
+        json.dumps({"sources": sorted(set(sources))}, ensure_ascii=False, indent=2) + "\n",
+        [output_root],
+    )
+
+
+def _prune_binding(
+    manifest: dict[str, Any],
+    requested: Path | None,
+) -> tuple[Path | None, str | None]:
+    """Resolve the source used to prove a missing entry has not reappeared.
+
+    Prune defaults to the corpus's own bound local source; it never invents an
+    inventory from an arbitrary directory. An explicit `--source` must match the
+    recorded canonical source, and any inability to verify presence is an error
+    rather than an empty inventory that would let a reappeared source be pruned.
+    """
+
+    recorded = bound_source_key(manifest)
+    bound_path: Path | None = None
+    if isinstance(recorded, str) and recorded.startswith("path:"):
+        bound_path = Path(recorded[len("path:") :])
+
+    if requested is not None:
+        requested_key = f"path:{requested.resolve()}"
+        if recorded is not None and requested_key != recorded:
+            return None, (
+                "The requested --source does not match the corpus binding. "
+                f"Bound: {recorded}. Requested: {requested_key}."
+            )
+        return requested.resolve(), None
+
+    if bound_path is None:
+        return None, (
+            "The corpus is not bound to a local filesystem source, so presence of "
+            "missing entries cannot be verified. Pass --source explicitly; prune "
+            "refuses to delete without proof that a source is still gone."
+        )
+    return bound_path, None
+
+
+def _prune_command(args: argparse.Namespace) -> int:
+    output_root = args.output_dir.expanduser().resolve()
+    manifest_path = output_root / "manifest.json"
+    if not manifest_path.exists():
+        raise ConfigError("Cannot prune without an existing manifest")
+    manifest = load_manifest(manifest_path)
+
+    requested = args.source.expanduser().resolve() if args.source else None
+    source_root, binding_problem = _prune_binding(manifest, requested)
+    if binding_problem is not None:
+        raise ConfigError(binding_problem)
+    assert source_root is not None
+
+    # Presence must be proven from the bound source. A missing or unreadable
+    # source, or an inventory failure, aborts rather than yielding an empty set
+    # that would let a still-present source be pruned.
+    try:
+        resolved = resolve_source(str(source_root))
+    except ValueError as exc:
+        raise ConfigError(f"Cannot verify the bound source for prune: {exc}") from exc
+    try:
+        present_sources = {item.source_path for item in inventory(resolved)}
+    except Exception as exc:  # noqa: BLE001 - any inventory failure must abort prune
+        raise ConfigError(f"Cannot inventory the bound source for prune: {exc}") from exc
+
+    # Archive members are recorded as `archive.zip!/member`. A member is present
+    # if it survives a fresh expansion of its parent archive. Expand the archives
+    # referenced by the missing entries so a member that reappeared inside a
+    # present archive is never pruned.
+    missing_records = _missing_entries(manifest)
+    archive_parents = {
+        str(record.get("source_path", "")).split("!/", 1)[0]
+        for record in missing_records
+        if "!/" in str(record.get("source_path", ""))
+    }
+    expanded_members: set[str] = set()
+    archive_problem: str | None = None
+    if archive_parents:
+        cache_dir = Path(os.environ.get("MEDIA_IMPORT_CACHE_DIR") or "~/.cache/media-import")
+        cache_dir = cache_dir.expanduser().resolve()
+        parent_items = [
+            item
+            for item in inventory(resolved)
+            if item.source_path in archive_parents and item.kind == "archive"
+        ]
+        present_parents = {item.source_path for item in parent_items}
+        for parent in archive_parents:
+            if parent not in present_parents:
+                continue
+            try:
+                expanded = _expand_archives(
+                    [item for item in parent_items if item.source_path == parent],
+                    Config(source=str(source_root), output_dir=output_root, cache_dir=cache_dir),
+                )
+            except Exception as exc:  # noqa: BLE001 - expansion failure must abort prune
+                archive_problem = f"Cannot expand archive {parent} for prune: {exc}"
+                break
+            expanded_members.update(item.source_path for item in expanded)
+        if archive_problem is not None:
+            raise ConfigError(archive_problem)
+
+    records = list(manifest.get("items", []))
+    owners = _owned_outputs(records)
+    # Every surviving/owned output path across all records. An asset that is
+    # also some record's output must never be deleted as if it were free.
+    all_output_paths = {
+        str(record.get("output_path"))
+        for record in records
+        if record.get("output_path")
+    }
+
+    planned: list[dict[str, Any]] = []
+    for record in missing_records:
+        source_path = str(record.get("source_path", ""))
+        relative = str(record.get("output_path") or "")
+        problems: list[str] = []
+        hash_safe = False
+        present = False
+        archive_member_present: bool | None = None
+
+        if "!/" in source_path:
+            archive_member_present = source_path in expanded_members
+            present = present or archive_member_present
+        else:
+            present = source_path in present_sources
+
+        path: Path | None = None
+        if relative:
+            path, path_problem = _relative_target(output_root, relative)
+            if path_problem is not None:
+                problems.append(path_problem)
+            elif path is not None:
+                # A shared output is never removed: another record still owns it.
+                if len(owners.get(relative, [])) > 1:
+                    problems.append(f"output {relative} is shared with another record")
+                elif not path.exists():
+                    problems.append(f"owned output {relative} is missing on disk")
+                else:
+                    expected = record.get("output_sha256")
+                    if not expected:
+                        problems.append(f"owned output {relative} has no recorded hash")
+                    elif sha256_file(path) == expected:
+                        hash_safe = True
+                    else:
+                        problems.append(f"owned output {relative} was modified")
+        else:
+            problems.append("record has no owned output")
+
+        asset_checks: list[dict[str, str]] = []
+        for asset in record.get("assets", []):
+            asset_relative = str(asset.get("path", ""))
+            asset_hash = asset.get("sha256")
+            if len(owners.get(asset_relative, [])) > 1:
+                problems.append(f"asset {asset_relative} is shared with another record")
+                continue
+            if asset_relative in all_output_paths:
+                # An asset path is also some record's output; never delete it.
+                problems.append(f"asset {asset_relative} is another record's output")
+                continue
+            target, asset_problem = _relative_target(output_root, asset_relative)
+            if asset_problem is not None:
+                problems.append(asset_problem)
+                continue
+            if target is None:
+                continue
+            if not target.is_file():
+                problems.append(f"owned asset {asset_relative} is missing on disk")
+                continue
+            if not asset_hash or sha256_file(target) != asset_hash:
+                problems.append(f"owned asset {asset_relative} was modified")
+                continue
+            asset_checks.append({"path": asset_relative})
+
+        # A present source is never removable, even if it was marked missing.
+        is_removable = hash_safe and not problems and not present
+
+        planned_entry = {
+            "source_path": source_path,
+            "output_path": record.get("output_path"),
+            "source_present": present,
+            "output_hash_safe": hash_safe,
+            "assets_verified": asset_checks,
+            "problems": problems,
+            "removable": is_removable,
+        }
+        if archive_member_present is not None:
+            planned_entry["archive_member_present"] = archive_member_present
+        planned.append(planned_entry)
+
+    removable_entries = [entry for entry in planned if entry["removable"]]
+    result: dict[str, Any] = {
+        "message": "Prune preview" if not args.remove else "Prune completed",
+        "output_dir": str(output_root),
+        "source": str(source_root),
+        "dry_run": not args.remove,
+        "candidates": planned,
+        "removable_count": len(removable_entries),
+    }
+
+    if not args.remove:
+        _emit(result, args.json_output)
+        return 0
+
+    if not args.confirmed:
+        raise ConfigError("prune --remove requires --confirmed after reviewing the preview")
+
+    planned_by_path = {
+        str(entry["output_path"]): entry for entry in planned if entry["output_path"]
+    }
+    if not removable_entries:
+        # Nothing is safe to remove, but persist the reason on each record so a
+        # silent no-op is impossible to misread.
+        kept_only: list[dict[str, Any]] = []
+        for record in manifest.get("items", []):
+            candidate = planned_by_path.get(str(record.get("output_path") or ""))
+            if candidate is not None and candidate["problems"]:
+                kept_only.append({**record, "prune_error": "; ".join(candidate["problems"])})
+            else:
+                kept_only.append(record)
+        manifest["items"] = kept_only
+        save_manifest(manifest_path, manifest, output_root)
+        result["removed_count"] = 0
+        result["pruned_sources"] = []
+        _emit(result, args.json_output)
+        return 0
+
+    removable_by_path = {
+        str(entry["output_path"]): entry for entry in removable_entries if entry["output_path"]
+    }
+    kept: list[dict[str, Any]] = []
+    removed_count = 0
+    pruned_sources: list[str] = []
+    failed_sources: list[str] = []
+    for record in records:
+        relative = str(record.get("output_path") or "")
+        removable_entry = removable_by_path.get(relative)
+        if removable_entry is None:
+            kept.append(record)
+            continue
+
+        failure: str | None = None
+        output_removed = False
+        path, path_problem = _relative_target(output_root, relative)
+        if path_problem is not None or path is None:
+            failure = path_problem or "output path is unsafe"
+        else:
+            expected = record.get("output_sha256")
+            # Re-check the hash immediately before deleting, so a change between
+            # planning and removal cannot delete a modified file.
+            if not path.is_file():
+                failure = f"owned output {relative} disappeared before removal"
+            elif not expected or sha256_file(path) != expected:
+                failure = f"owned output {relative} changed before removal"
+
+        asset_targets: list[Path] = []
+        if failure is None:
+            for asset in record.get("assets", []):
+                asset_relative = str(asset.get("path", ""))
+                asset_hash = asset.get("sha256")
+                target, asset_problem = _relative_target(output_root, asset_relative)
+                if asset_problem is not None or target is None:
+                    failure = asset_problem or f"unsafe asset {asset_relative}"
+                    break
+                if not target.is_file():
+                    failure = f"owned asset {asset_relative} disappeared before removal"
+                    break
+                if not asset_hash or sha256_file(target) != asset_hash:
+                    failure = f"owned asset {asset_relative} changed before removal"
+                    break
+                asset_targets.append(target)
+
+        if failure is not None:
+            failed_sources.append(str(record.get("source_path", "")))
+            kept.append(
+                {
+                    **record,
+                    "status": "missing",
+                    "stale": True,
+                    "prune_error": failure,
+                }
+            )
+            continue
+
+        try:
+            assert path is not None
+            path.unlink()
+            output_removed = True
+            removed_count += 1
+            for target in asset_targets:
+                target.unlink()
+                removed_count += 1
+        except OSError as exc:
+            failed_sources.append(str(record.get("source_path", "")))
+            kept.append(
+                {
+                    **record,
+                    "status": "missing",
+                    "stale": True,
+                    "prune_error": f"cannot remove owned output: {exc}",
+                }
+            )
+            continue
+
+        pruned_sources.append(str(record.get("source_path", "")))
+        kept.append(
+            {
+                **record,
+                "status": "removed",
+                "pruned": True,
+                "stale": True,
+                "output_removed": output_removed,
+            }
+        )
+
+    manifest["items"] = kept
+    save_manifest(manifest_path, manifest, output_root)
+    _write_indexes(output_root, kept)
+    # Validate without a source: a removed output must not be re-read as if it
+    # still belonged to a present source.
+    validate_corpus(output_root, None)
+    if pruned_sources:
+        _save_purged(output_root, [*_load_purged(output_root), *pruned_sources])
+    result["removed_count"] = removed_count
+    result["pruned_sources"] = sorted(pruned_sources)
+    if failed_sources:
+        result["failed_sources"] = sorted(failed_sources)
+    _emit(result, args.json_output)
+    return 0
+
+
+def _verify_prior_source(
+    record: dict[str, Any],
+    source_root: Path,
+    cache_dir: Path,
+) -> str | None:
+    """Return a problem string when a prior source path/hash cannot be proven.
+
+    Every non-pruned record must still resolve against the candidate source with
+    its recorded hash, including archive members, which are verified by a fresh
+    expansion of their parent archive.
+    """
+
+    relative = record.get("source_path")
+    expected = record.get("source_sha256")
+    if not relative:
+        return None
+    if expected is None:
+        # Aliased/reused records carry no hash of their own; their canonical
+        # target is verified separately.
+        return None
+    relative = str(relative)
+    if "!/" in relative:
+        return _verify_archive_member(relative, expected, source_root, cache_dir)
+    candidate = source_root / relative
+    if not candidate.exists():
+        return f"missing source file: {relative}"
+    if sha256_file(candidate) != expected:
+        return f"source changed since import: {relative}"
+    return None
+
+
+def _verify_archive_member(
+    relative: str,
+    expected: str,
+    source_root: Path,
+    cache_dir: Path,
+) -> str | None:
+    parent, member = relative.split("!/", 1)
+    archive_path = source_root / parent
+    if not archive_path.is_file():
+        return f"missing source archive: {parent}"
+    try:
+        identity = sha256_file(archive_path)
+        destination = cache_dir / "archives" / f"rebind-{identity}"
+        if not destination.exists():
+            extract_archive(archive_path, destination)
+    except Exception as exc:  # noqa: BLE001 - an unreadable archive is a problem
+        return f"cannot read source archive {parent}: {exc}"
+    candidate = destination / member
+    if not candidate.is_file():
+        return f"missing archive member: {relative}"
+    if sha256_file(candidate) != expected:
+        return f"archive member changed since import: {relative}"
+    return None
+
+
+def _reference_problems(artifact: Path, output_root: Path) -> list[str]:
+    """Return broken or unsafe embedded references inside one Markdown artifact.
+
+    Generated Markdown embeds asset/image links relative to the corpus, and
+    frontmatter records only the source basename, never an absolute path. A
+    rebind therefore never has to rewrite references; this check proves that and
+    surfaces any artifact that does depend on an out-of-corpus path.
+    """
+
+    from urllib.parse import unquote
+
+    problems: list[str] = []
+    content = artifact.read_text(encoding="utf-8", errors="replace")
+    embedded = re.compile(r"!\[\[([^\]|#]+)")
+    markdown_image = re.compile(r"!\[[^\]]*\]\(([^)\s]+)")
+    for link in embedded.findall(content):
+        target = (output_root / link).resolve()
+        if not target.is_relative_to(output_root.resolve()) or not target.exists():
+            problems.append(f"broken embedded reference {link}")
+    for link in markdown_image.findall(content):
+        decoded = unquote(link.strip("<>"))
+        if decoded.startswith(("data:", "http://", "https://")):
+            continue
+        relative_link = Path(decoded)
+        if relative_link.is_absolute() or ".." in relative_link.parts:
+            problems.append(f"reference depends on an out-of-corpus path: {decoded}")
+            continue
+        target = (artifact.parent / relative_link).resolve()
+        if not target.is_relative_to(output_root.resolve()) or not target.exists():
+            problems.append(f"broken reference {decoded}")
+    return problems
+
+
+def _rebind_command(args: argparse.Namespace) -> int:
+    output_root = args.output_dir.expanduser().resolve()
+    manifest_path = output_root / "manifest.json"
+    if not manifest_path.exists():
+        raise ConfigError("Cannot rebind without an existing manifest")
+    if not args.source:
+        raise ConfigError("rebind requires an explicit --source")
+    manifest = load_manifest(manifest_path)
+    try:
+        source = resolve_source(str(args.source.expanduser().resolve()))
+    except ValueError as exc:
+        raise ConfigError(f"Cannot resolve rebind --source: {exc}") from exc
+    current_source = source_block(source)
+    new_key = current_source.get("canonical")
+    old_key = bound_source_key(manifest)
+    if source.local_path is None:
+        raise ConfigError("rebind requires a local filesystem source")
+    source_root = (
+        source.local_path if source.local_path.is_dir() else source.local_path.parent
+    )
+    cache_dir = Path(os.environ.get("MEDIA_IMPORT_CACHE_DIR") or "~/.cache/media-import")
+    cache_dir = cache_dir.expanduser().resolve()
+
+    problems: list[str] = []
+    to_restore: list[str] = []
+    checked: list[dict[str, Any]] = []
+
+    # Prove every prior relative path/hash, except records already pruned. If the
+    # rebind source also holds a pruned original again, restore the record.
+    for record in manifest.get("items", []):
+        source_relative = str(record.get("source_path", ""))
+        if record.get("pruned") or record.get("status") == "removed":
+            # A pruned original is not a validation failure; if the rebind source
+            # now holds it again with the recorded hash, restore it to a
+            # re-importable `missing` state so the next import picks it up.
+            if _verify_prior_source(record, source_root, cache_dir) is None:
+                to_restore.append(source_relative)
+            continue
+        problem = _verify_prior_source(record, source_root, cache_dir)
+        if problem is not None:
+            problems.append(problem)
+            continue
+        output_path = record.get("output_path")
+        if not output_path:
+            continue
+        # A removed output is not validated; any surviving output/asset must
+        # still resolve and keep its recorded hash.
+        target, target_problem = _relative_target(output_root, str(output_path))
+        if target_problem is not None:
+            problems.append(target_problem)
+            continue
+        if target is None:
+            continue
+        if not target.is_file():
+            problems.append(f"missing output artifact: {output_path}")
+            continue
+        expected = record.get("output_sha256")
+        if expected and sha256_file(target) != expected:
+            problems.append(f"owned output was modified: {output_path}")
+            continue
+        for asset_path in _modified_owned_assets(record, output_root):
+            problems.append(f"owned asset was modified: {asset_path}")
+        problems.extend(_reference_problems(target, output_root))
+        checked.append({"source_path": source_relative, "output_path": output_path})
+
+    result: dict[str, Any] = {
+        "message": "Rebind preview",
+        "output_dir": str(output_root),
+        "bound_source": old_key,
+        "requested_source": new_key,
+        "source_path": str(source.local_path),
+        "checked_outputs": len(checked),
+        "problems": problems,
+        "restore_sources": sorted(to_restore),
+        # References and provenance are corpus-relative, so a rebind never has to
+        # rewrite them; this reports the invariant rather than silently assuming.
+        "references_rebased": False,
+        "references_verified": True,
+        "dry_run": not args.confirmed,
+    }
+    if problems:
+        _emit(result, args.json_output)
+        return 2
+
+    if not args.confirmed:
+        _emit(result, args.json_output)
+        return 0
+
+    # Rewrite the binding and restore any proven reappeared originals to a
+    # re-importable state. Paths/hashes are already verified above, so no
+    # processing re-runs here; the next import will resume them.
+    manifest["source"] = current_source
+    restored = set(to_restore)
+    for record in manifest.get("items", []):
+        if str(record.get("source_path", "")) in restored and (
+            record.get("pruned") or record.get("status") == "removed"
+        ):
+            record.pop("pruned", None)
+            record.pop("output_removed", None)
+            record["status"] = "missing"
+            record["stale"] = True
+    save_manifest(manifest_path, manifest, output_root)
+    if restored:
+        _save_purged(output_root, [s for s in _load_purged(output_root) if s not in restored])
+    result["message"] = "Rebind completed"
+    result["dry_run"] = False
+    result["restored_count"] = len(restored)
+    _emit(result, args.json_output)
+    return 0
 
 
 def _install_skill_command(args: argparse.Namespace) -> int:
@@ -1631,12 +2702,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _asr_profile_command(args)
         if args.command == "install-skill":
             return _install_skill_command(args)
+        if args.command == "prune":
+            return _prune_command(args)
+        if args.command == "rebind":
+            return _rebind_command(args)
         if args.command == "validate":
             result = validate_corpus(
-                args.output_dir.resolve(), args.source.resolve() if args.source else None
+                args.output_dir.resolve(),
+                args.source.resolve() if args.source else None,
+                strict=args.strict,
             )
             _emit(result, args.json_output)
-            return 2 if result["status"] == "failed" else 1 if result["status"] == "warning" else 0
+            return 0 if result["ok"] else 2
         if args.command == "status":
             manifest = load_manifest(args.output_dir.resolve() / "manifest.json")
             result = {
@@ -1663,6 +2740,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             inspection["dry_run"] = args.command == "import"
             if args.command == "import":
                 inspection["only"] = sorted(only)
+                inspection["media_stages"] = sort_stages(config.media_stages)
                 decisions = _load_conflict_decisions(args.conflict_decisions)
                 ebook_variants = ebook_variant_groups(items, config.ebook_format_preference)
                 ebook_aliases = ebook_variant_aliases(ebook_variants)
@@ -1692,13 +2770,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 inspection["unresolved_conflicts"] = unresolved
             _emit(inspection, args.json_output)
+            binding = inspection.get("binding", {})
+            # A dry-run import must surface the same block a live run would, so
+            # the caller sees the mismatch before ever confirming.
+            if args.command == "import" and isinstance(binding, dict) and binding.get("mismatch"):
+                return 3
             return 3 if any(item["level"] == "error" for item in inspection["diagnostics"]) else 0
         if not args.confirmed:
             raise ConfigError("A real import requires --confirmed after reviewing --dry-run")
         if only == {"indexes"}:
             result = _refresh_indexes(config)
             _emit(result, args.json_output)
-            return 0 if result["validation"]["status"] == "clean" else 1
+            validation = result["validation"]
+            if not validation.get("integrity", {}).get("ok", True):
+                return 2
+            if not validation.get("completeness", {}).get("ok", True):
+                return 2
+            return 0
         items = _expand_archives(items, config, progress)
         managed_kinds: set[str] = set()
         if "media" in only:
@@ -1728,21 +2816,30 @@ def main(argv: Sequence[str] | None = None) -> int:
             expanded_diagnostics,
         )
         _emit(result, args.json_output)
-        validation_status = result["validation"]["status"]
+        validation = result["validation"]
         imported_items = load_manifest(Path(result["manifest"])).get("items", [])
-        if any(
+        missing_soffice = any(
             item.get("status") == "blocked"
             and any(
                 diagnostic.get("code") == "MISSING_SOFFICE"
                 for diagnostic in item.get("diagnostics", [])
             )
             for item in imported_items
-        ):
+        )
+        if missing_soffice:
             return 3
-        code = 2 if validation_status == "failed" else 1 if validation_status == "warning" else 0
-        if args.fail_on_warning and code == 1:
+        integrity_ok = validation.get("integrity", {}).get("ok", True)
+        completeness_ok = validation.get("completeness", {}).get("ok", True)
+        if not integrity_ok:
             return 2
-        return code
+        # A requested stage or an approved Office fallback that lost an asset is
+        # incomplete: the import did not fully build what was asked for, so it
+        # returns nonzero even though the retained artifacts are intact.
+        if not completeness_ok:
+            return 2
+        if validation.get("warnings") and args.fail_on_warning:
+            return 2
+        return 0
     except (ConfigError, SkillBundleError, ValueError) as exc:
         print(f"media-import: {exc}", file=sys.stderr)
         return 3

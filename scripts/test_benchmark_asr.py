@@ -65,9 +65,7 @@ FAKE_MEDIA_IMPORT = textwrap.dedent(
             return args[args.index(name) + 1]
         return default
 
-    vault = Path(opt("--vault-root"))
-    output_dir = opt("--output-dir", "out")
-    out = vault / output_dir
+    out = Path(opt("--output-dir", "out"))
     out.mkdir(parents=True, exist_ok=True)
     marker = out / "manifest.json"
     now = datetime.now(timezone.utc).isoformat()
@@ -208,10 +206,8 @@ def main() -> int:
             str(fake),
             "import",
             str(audio),
-            "--vault-root",
-            str(vault),
             "--output-dir",
-            "out",
+            str(vault / "out"),
         ]
         out = bench.execute_run(
             command, environment=dict(os.environ), timeout_seconds=30, passthrough=True

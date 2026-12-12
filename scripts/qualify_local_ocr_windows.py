@@ -1658,10 +1658,8 @@ def _command(spec: ImportRouteSpec, stage: str, context: RunContext) -> list[str
         raise OcrQualifyError("image/PDF routes require --media-import")
     base = [
         str(spec.source),
-        "--vault-root",
-        str(context.run_root),
         "--output-dir",
-        f"corpus-{spec.name}",
+        str(context.run_root / f"corpus-{spec.name}"),
         "--cache-dir",
         str(context.run_root / f"cache-{spec.name}"),
         "--asr-profile",
@@ -1719,9 +1717,10 @@ def _inspect_checks(
         blocked_codes = {
             "MISSING_OCR_CLI",
             "MISSING_OCR_BINARY",
-            "MISSING_OCR_ENGINE",
+            "MISSING_FRAME_OCR_ENGINE",
             "MISSING_OCR_PACKAGE",
             "MISSING_OCR_LANGUAGE",
+            "OCR_PAGEWISE_UNSUPPORTED",
         }
         checks["ocr_requirements_clear"] = not any(
             item.get("code") in blocked_codes
@@ -1787,7 +1786,7 @@ def _manifest_evidence(
             config = manifest.get("config")
             if isinstance(config, dict):
                 checks["ocr_engine_tesseract"] = str(
-                    config.get("ocr_engine") or ""
+                    config.get("ocr_document_engine") or ""
                 ).casefold() == OCR_ENGINE
                 checks["ocr_language_bilingual"] = "rus" in str(
                     config.get("ocr_language") or ""
@@ -2318,10 +2317,8 @@ def _e2e_command(stage: str, context: E2EContext) -> list[str]:
     output_dir = f"corpus-{E2E_VIDEO_SPEC_NAME}"
     base = [
         str(context.fixtures.e2e_video),
-        "--vault-root",
-        str(context.run_root),
         "--output-dir",
-        output_dir,
+        str(context.run_root / output_dir),
         "--cache-dir",
         str(context.run_root / f"cache-{E2E_VIDEO_SPEC_NAME}"),
         "--huggingface-cache-dir",
@@ -2377,7 +2374,7 @@ def _e2e_inspect_checks(
             for item in items
         )
         blocked_codes = {
-            "MISSING_OCR_ENGINE",
+            "MISSING_FRAME_OCR_ENGINE",
             "MISSING_OCR_PACKAGE",
             "MISSING_DOCLING_GIGAAM",
             "MISSING_GIGAAM_RUNTIME",
@@ -2458,7 +2455,7 @@ def _e2e_manifest_evidence(
         checks["e2e_route_cpu"] = item.get("resolved_docling_device") == "cpu"
         checks["e2e_frame_mode_text"] = config.get("frame_mode") == "text"
         checks["e2e_ocr_engine_tesseract"] = str(
-            config.get("ocr_engine") or ""
+            config.get("ocr_frame_engine") or ""
         ).casefold() == OCR_ENGINE
         language = str(config.get("ocr_language") or "")
         checks["e2e_ocr_language_bilingual"] = "rus" in language and "eng" in language
@@ -2933,7 +2930,8 @@ def _build_environment(
             "PYTHONIOENCODING": "utf-8",
             "PYTHONNOUSERSITE": "1",
             "MEDIA_IMPORT_DOCLING_DEVICE": "cpu",
-            "MEDIA_IMPORT_OCR_ENGINE": OCR_ENGINE,
+            "MEDIA_IMPORT_OCR_DOCUMENT_ENGINE": OCR_ENGINE,
+            "MEDIA_IMPORT_OCR_FRAME_ENGINE": OCR_ENGINE,
             "MEDIA_IMPORT_OCR_LANGUAGE": OCR_LANGUAGE,
             "HF_HUB_DISABLE_TELEMETRY": "1",
             "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
@@ -3210,7 +3208,8 @@ def _build_summary(
         },
         "stages": list(STAGES),
         "ocr": {
-            "engine": OCR_ENGINE,
+            "document_engine": OCR_ENGINE,
+            "frame_engine": OCR_ENGINE,
             "language": OCR_LANGUAGE,
             "external_service": False,
             "route": "media-import ocr CLI -> local tesseract",

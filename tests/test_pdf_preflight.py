@@ -3,7 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from pro.ledin.media_import.pdf_preflight import decrypted_pdf, inspect_pdf_encryption
+from pro.ledin.media_import.pdf_preflight import (
+    PdfPreflightError,
+    decrypted_pdf,
+    inspect_pdf_encryption,
+)
 
 
 def test_pdf_preflight_reports_missing_qpdf_without_mutation(tmp_path: Path) -> None:
@@ -75,3 +79,37 @@ def test_pdf_preflight_maps_qpdf_status(
     )
 
     assert inspect_pdf_encryption(source)["status"] == status
+
+
+@pytest.mark.parametrize("check_code", [0, 3])
+def test_normalization_warning_requires_verified_copy(
+    tmp_path: Path, monkeypatch, check_code: int
+) -> None:
+    source = tmp_path / "source.pdf"
+    source.write_bytes(b"original")
+    warnings: list[str] = []
+    checked: list[Path] = []
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/qpdf")
+
+    def fake_run(arguments, **kwargs):
+        output = Path(arguments[-1])
+        if "--check" in arguments:
+            checked.append(output)
+            return SimpleNamespace(returncode=check_code, stdout="", stderr="")
+        output.write_bytes(b"normalized")
+        return SimpleNamespace(returncode=3, stdout="", stderr="qpdf warning")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    if check_code == 0:
+        with decrypted_pdf(source, warn=warnings.append) as prepared:
+            assert prepared.read_bytes() == b"normalized"
+            assert checked == [prepared]
+        assert len(warnings) == 1
+    else:
+        with (
+            pytest.raises(PdfPreflightError, match="failed verification"),
+            decrypted_pdf(source, warn=warnings.append),
+        ):
+            pytest.fail("unverified copy must not be used")
+        assert not warnings
+    assert source.read_bytes() == b"original"

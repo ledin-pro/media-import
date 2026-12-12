@@ -226,9 +226,8 @@ FAKE_MEDIA_IMPORT = textwrap.dedent(
         return datetime.now(timezone.utc).isoformat()
 
     source = Path(rest[0])
-    vault = Path(opt("--vault-root", "."))
-    out = vault / opt("--output-dir", "out")
-    cache = Path(opt("--cache-dir", vault / "cache"))
+    out = Path(opt("--output-dir", "out"))
+    cache = Path(opt("--cache-dir", out.parent / "cache"))
     name = source.name
     ext = source.suffix.casefold().lstrip(".")
     fail_mode = __FAIL_MODE__

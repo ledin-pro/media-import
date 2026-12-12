@@ -7,6 +7,7 @@ import shutil
 from dataclasses import asdict, dataclass
 
 from .config import Config
+from .docling_documents import OCR_DOCUMENT_SUFFIXES, ocr_pagewise_support
 from .ebook_documents import MOBI_EXTENSIONS, is_ebook_extension
 from .inventory import SourceItem
 from .office_security import LEGACY_OFFICE_EXTENSIONS, find_soffice
@@ -206,13 +207,16 @@ def run_preflight(config: Config, items: list[SourceItem], *, for_import: bool) 
                     )
                 )
     if has_visual_media and config.frame_mode in {"text", "text-and-images"}:
-        if config.ocr_engine is None:
+        # Frames are opt-in and independent of documents: only an explicit
+        # frame engine (or its legacy alias) turns frame OCR on.
+        if config.ocr_frame_engine is None:
             diagnostics.append(
                 Diagnostic(
                     "error" if for_import else "warning",
-                    "MISSING_OCR_ENGINE",
-                    "Set MEDIA_IMPORT_OCR_ENGINE to recognize sampled frame text.",
-                    "MEDIA_IMPORT_OCR_ENGINE",
+                    "MISSING_FRAME_OCR_ENGINE",
+                    "Set MEDIA_IMPORT_OCR_FRAME_ENGINE (or the legacy "
+                    "MEDIA_IMPORT_OCR_ENGINE) to recognize sampled frame text.",
+                    "MEDIA_IMPORT_OCR_FRAME_ENGINE",
                 )
             )
         elif importlib.util.find_spec("pro.ledin.ocr") is None:
@@ -224,6 +228,43 @@ def run_preflight(config: Config, items: list[SourceItem], *, for_import: bool) 
                     "pro-ledin-ocr",
                 )
             )
+    ocr_document_items = [item for item in items if item.extension in OCR_DOCUMENT_SUFFIXES]
+    if ocr_document_items:
+        if importlib.util.find_spec("pro.ledin.ocr") is None:
+            diagnostics.append(
+                Diagnostic(
+                    "error",
+                    "MISSING_OCR_PACKAGE",
+                    "Documents (including PDFs) are converted by pro-ledin-ocr "
+                    "and its `ocr` CLI; install pro-ledin-ocr.",
+                    "pro-ledin-ocr",
+                )
+            )
+        elif shutil.which("ocr") is None:
+            diagnostics.append(
+                Diagnostic(
+                    "error",
+                    "MISSING_OCR_CLI",
+                    "Install pro-ledin-ocr so the `ocr` CLI is on PATH.",
+                    "ocr",
+                )
+            )
+        else:
+            pagewise = ocr_pagewise_support()
+            if not pagewise["supported"]:
+                diagnostics.extend(
+                    Diagnostic(
+                        "error",
+                        "OCR_PAGEWISE_UNSUPPORTED",
+                        "PDF page routing requires a pro-ledin-ocr build that "
+                        "emits `page_routes`/`routing` from `ocr --probe`. "
+                        f"{pagewise['error']}",
+                        "pro-ledin-ocr",
+                        item.source_path,
+                    )
+                    for item in ocr_document_items
+                    if item.extension == ".pdf"
+                )
     if config.transcription_provider == "docling-mlx" and (
         platform.system() != "Darwin" or platform.machine() != "arm64"
     ):
