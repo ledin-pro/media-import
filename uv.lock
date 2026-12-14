@@ -3089,7 +3089,7 @@ wheels = [
 
 [[package]]
 name = "pro-ledin-media-import"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "docling" },
@@ -3139,7 +3139,7 @@ provides-extras = ["office-fallback", "docling-vlm", "dev"]
 
 [[package]]
 name = "pro-ledin-ocr"
-version = "0.7.0"
+version = "0.7.1"
 source = { editable = "../ocr" }
 dependencies = [
     { name = "camelot-py" },

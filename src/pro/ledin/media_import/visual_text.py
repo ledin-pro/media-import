@@ -25,10 +25,10 @@ def existing_visual_text(item: Any) -> str:
 def _ocr_options(config: Config) -> Any:
     import pro.ledin.ocr as ocr
 
-    if config.ocr_engine is None:
-        raise VisualTextError("OCR engine is not configured")
+    if config.ocr_frame_engine is None:
+        raise VisualTextError("Frame OCR engine is not configured")
     return ocr.RecognizeOptions(
-        engine=config.ocr_engine,
+        engine=config.ocr_frame_engine,
         lang=config.ocr_language,
         vision_api_url=config.vision_api_url,
         vision_api_key=config.vision_api_key,
@@ -37,6 +37,7 @@ def _ocr_options(config: Config) -> Any:
         paddle_vl_model=config.paddle_vl_model,
         timeout=float(config.ocr_timeout_seconds),
         verbose=config.verbose,
+        auto_escalate=config.ocr_frame_chain,
     )
 
 
@@ -49,7 +50,7 @@ def recognize_picture(document: Any, item: Any, config: Config) -> dict[str, Any
     except Exception as exc:
         raise VisualTextError(f"Cannot obtain Docling picture image: {exc}") from exc
     if image is None:
-        return {"text": "", "status": "empty", "engine": config.ocr_engine}
+        return {"text": "", "status": "empty", "engine": config.ocr_frame_engine}
     import pro.ledin.ocr as ocr
 
     temporary: Path | None = None
@@ -66,12 +67,16 @@ def recognize_picture(document: Any, item: Any, config: Config) -> dict[str, Any
     chunks = [str(page.get("markdown") or page.get("text") or "").strip() for page in pages]
     text = "\n\n".join(chunk for chunk in chunks if chunk)
     flags = [page.get("flag") for page in pages if page.get("flag")]
-    return {
+    decision = [page.get("decision") for page in pages if page.get("decision")]
+    result: dict[str, Any] = {
         "text": text,
         "status": "complete" if text else "empty",
-        "engine": config.ocr_engine,
+        "engine": config.ocr_frame_engine,
         "flags": flags,
     }
+    if decision:
+        result["decision"] = decision
+    return result
 
 
 def save_picture(document: Any, item: Any, destination: Path, output_root: Path) -> None:

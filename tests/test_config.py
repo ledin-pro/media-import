@@ -49,13 +49,25 @@ def test_config_supports_disabling_frame_processing(tmp_path: Path) -> None:
     assert config.external_processing_approved is True
 
 
-def test_config_rejects_output_escape(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match="inside vault_root"):
+def test_config_accepts_absolute_output_dir_outside_any_vault(tmp_path: Path) -> None:
+    # The CLI now takes the corpus directory directly, as an ordinary folder.
+    destination = tmp_path / "elsewhere" / "corpus"
+    config = load_config(
+        overrides={
+            "source": str(tmp_path),
+            "output_dir": destination,
+        },
+        environ={},
+    )
+    assert config.output_root == destination.resolve()
+
+
+def test_config_rejects_relative_output_escape(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="must not escape"):
         load_config(
             overrides={
                 "source": str(tmp_path),
-                "vault_root": tmp_path / "vault",
-                "output_dir": tmp_path / "elsewhere",
+                "output_dir": "../escape",
             },
             environ={},
         )
@@ -319,3 +331,104 @@ def test_ebook_ocr_redacts_prompt_and_api_key(tmp_path: Path) -> None:
     assert "ebook_ocr_prompt" not in public
     assert "ebook_ocr_prompt_sha256" in public
     assert "secret" not in str(public)
+
+
+def test_document_ocr_defaults_to_local_engine_and_frames_stay_off(tmp_path: Path) -> None:
+    config = load_config(
+        overrides={"source": str(tmp_path), "output_dir": "out"},
+        environ={},
+    )
+    assert config.ocr_document_engine == "tesseract"
+    assert config.ocr_frame_engine is None
+    assert config.ocr_engine is None
+    assert config.ocr_document_chain == ()
+    assert config.ocr_frame_chain == ()
+    plan = config.ocr_plan()
+    assert plan["document"] == {"engine": "tesseract", "chain": [], "origin": "default"}
+    assert plan["frame"]["engine"] is None
+    assert plan["frame"]["origin"] == "unset"
+
+
+def test_legacy_ocr_engine_alias_applies_only_to_frames(tmp_path: Path) -> None:
+    config = load_config(
+        overrides={"source": str(tmp_path), "output_dir": "out"},
+        environ={"MEDIA_IMPORT_OCR_ENGINE": "apple-vision"},
+    )
+    assert config.ocr_frame_engine == "apple-vision"
+    assert config.ocr_document_engine == "tesseract"
+    assert config.ocr_engine == "apple-vision"
+    plan = config.ocr_plan()
+    assert plan["frame"]["origin"] == "legacy-alias:MEDIA_IMPORT_OCR_ENGINE"
+    assert plan["document"]["origin"] == "default"
+
+
+def test_explicit_frame_engine_beats_legacy_alias(tmp_path: Path) -> None:
+    config = load_config(
+        overrides={"source": str(tmp_path), "output_dir": "out"},
+        environ={
+            "MEDIA_IMPORT_OCR_ENGINE": "vision",
+            "MEDIA_IMPORT_OCR_FRAME_ENGINE": "tesseract",
+            "MEDIA_IMPORT_VISION_API_KEY": "secret",
+            "MEDIA_IMPORT_VISION_MODEL": "model",
+        },
+    )
+    assert config.ocr_frame_engine == "tesseract"
+    assert config.ocr_plan()["frame"]["origin"] == "env:MEDIA_IMPORT_OCR_FRAME_ENGINE"
+
+
+def test_document_and_frame_chains_are_independent(tmp_path: Path) -> None:
+    config = load_config(
+        overrides={
+            "source": str(tmp_path),
+            "output_dir": "out",
+            "ocr_document_engine": "tesseract",
+            "ocr_document_chain": "easyocr,vision",
+            "ocr_frame_engine": "tesseract",
+            "ocr_frame_chain": "apple-vision",
+            "vision_api_key": "secret",
+            "vision_model": "model",
+        },
+        environ={},
+    )
+    assert config.ocr_document_chain == ("easyocr", "vision")
+    assert config.ocr_frame_chain == ("apple-vision",)
+    plan = config.ocr_plan()
+    assert plan["document"]["chain"] == ["easyocr", "vision"]
+    assert plan["frame"]["chain"] == ["apple-vision"]
+
+
+def test_ocr_plan_never_reports_api_key(tmp_path: Path) -> None:
+    config = load_config(
+        overrides={
+            "source": str(tmp_path),
+            "output_dir": "out",
+            "ocr_document_engine": "vision",
+            "vision_api_url": "http://127.0.0.1:4000/v1",
+            "vision_api_key": "top-secret",
+            "vision_model": "model",
+        },
+        environ={},
+    )
+    plan = config.ocr_plan()
+    assert plan["vision"]["api_key_set"] is True
+    assert "top-secret" not in str(plan)
+    assert "top-secret" not in str(config.public_dict())
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"ocr_document_engine": "auto"}, "Unsupported OCR engine"),
+        ({"ocr_frame_engine": "magic"}, "Unsupported OCR engine"),
+        ({"ocr_document_chain": "tesseract,tesseract"}, "duplicate engine"),
+        ({"ocr_frame_chain": "tesseract,"}, "empty engine"),
+    ],
+)
+def test_invalid_ocr_selection_is_rejected(
+    tmp_path: Path, overrides: dict, message: str
+) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_config(
+            overrides={"source": str(tmp_path), "output_dir": "out", **overrides},
+            environ={},
+        )

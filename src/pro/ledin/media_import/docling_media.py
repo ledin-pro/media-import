@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import gc
+import hashlib
+import mimetypes
 import os
 from copy import deepcopy
 from pathlib import Path
@@ -71,9 +73,10 @@ def _accelerator(config: Config) -> Any:
         return AcceleratorOptions(device=device)
 
 
-def _converter_key(config: Config, extension: str) -> tuple[object, ...]:
+def _converter_key(config: Config, extension: str, sample_frames: bool) -> tuple[object, ...]:
     return (
         extension.casefold() in {".avi", ".mkv", ".mov", ".mp4", ".webm"},
+        sample_frames,
         config.transcription_model,
         config.transcription_provider,
         config.transcription_language,
@@ -84,7 +87,7 @@ def _converter_key(config: Config, extension: str) -> tuple[object, ...]:
     )
 
 
-def _build_media_converter(config: Config, extension: str) -> Any:
+def _build_media_converter(config: Config, extension: str, sample_frames: bool) -> Any:
     from docling.datamodel.base_models import InputFormat
     from docling.document_converter import DocumentConverter
     from docling.utils.video_frame_sampling import VideoFrameSamplingMode
@@ -95,6 +98,7 @@ def _build_media_converter(config: Config, extension: str) -> Any:
         "artifacts_path": config.docling_artifacts_path,
     }
     video_extensions = {".avi", ".mkv", ".mov", ".mp4", ".webm"}
+    generate_frames = sample_frames and config.frame_mode != "none"
     if config.transcription_provider == "gigaam":
         try:
             from docling_gigaam import GigaAmOptions, audio_format_option, video_format_option
@@ -115,7 +119,7 @@ def _build_media_converter(config: Config, extension: str) -> Any:
                 frame_sampling_mode=VideoFrameSamplingMode.SCENE_CHANGE,
                 cuts_per_minute=2.0,
                 max_sampled_frames=40,
-                generate_frame_images=config.frame_mode != "none",
+                generate_frame_images=generate_frames,
                 enable_diarization=False,
                 **common,
             )
@@ -133,7 +137,7 @@ def _build_media_converter(config: Config, extension: str) -> Any:
             frame_sampling_mode=VideoFrameSamplingMode.SCENE_CHANGE,
             cuts_per_minute=2.0,
             max_sampled_frames=40,
-            generate_frame_images=config.frame_mode != "none",
+            generate_frame_images=generate_frames,
             enable_diarization=False,
             asr_options=asr_options,
             **common,
@@ -154,14 +158,14 @@ def _build_media_converter(config: Config, extension: str) -> Any:
     return converter
 
 
-def _get_media_converter(config: Config, extension: str) -> Any:
-    key = _converter_key(config, extension)
+def _get_media_converter(config: Config, extension: str, sample_frames: bool) -> Any:
+    key = _converter_key(config, extension, sample_frames)
     converter = _MEDIA_CONVERTERS.get(key)
     if converter is None:
         _prepare_huggingface_cache(config)
         if len(_MEDIA_CONVERTERS) >= _MAX_MEDIA_CONVERTERS:
             _MEDIA_CONVERTERS.pop(next(iter(_MEDIA_CONVERTERS)))
-        converter = _build_media_converter(config, extension)
+        converter = _build_media_converter(config, extension, sample_frames)
         _MEDIA_CONVERTERS[key] = converter
     return converter
 
@@ -177,12 +181,92 @@ def release_media_memory() -> None:
         pass
 
 
-def convert_media(source: Path | str, config: Config, extension: str) -> Any:
+class MediaConversionResult:
+    """Minimal stand-in for Docling's ConversionResult for the frames stage."""
+
+    def __init__(self, document: Any, *, status: str = "success", errors: list[str] | None = None):
+        self.document = document
+        self.status = status
+        self.errors = list(errors or [])
+
+
+def _document_origin(source: Path | str, extension: str) -> Any:
+    from docling_core.types.doc import DocumentOrigin
+
+    path = Path(source)
+    name = path.name or f"media{extension}"
+    mimetype = mimetypes.guess_type(name)[0] or "video/mp4"
+    binary_hash = 0
+    if path.is_file():
+        digest = hashlib.sha256(path.read_bytes()).digest()
+        binary_hash = int.from_bytes(digest[:8], "big")
+    return DocumentOrigin(mimetype=mimetype, binary_hash=binary_hash, filename=name)
+
+
+def convert_frames(source: Path | str, config: Config, extension: str) -> Any:
+    """Sample video frames and build a document without touching ASR.
+
+    A frames-only run must never instantiate the ASR model, so this bypasses
+    Docling's ``VideoPipeline`` (whose constructor always builds the transcriber)
+    and uses the public frame sampler directly.
+    """
+
+    from docling.utils.video_frame_sampling import (
+        SimpleSceneChangeFrameSampler,
+    )
+    from docling_core.types.doc import (
+        ContentLayer,
+        DoclingDocument,
+        ImageRef,
+        TrackSource,
+    )
+
+    if config.frame_mode == "none":
+        document = DoclingDocument(
+            name=Path(source).stem or "video", origin=_document_origin(source, extension)
+        )
+        return MediaConversionResult(document)
+
+    sampler = SimpleSceneChangeFrameSampler(
+        cuts_per_minute=2.0,
+        max_frames=40,
+    )
+    try:
+        frames = sampler.sample(Path(source))
+    except Exception as exc:  # frame sampling exposes ffmpeg-backed errors
+        raise DoclingMediaError(f"Video frame sampling failed: {exc}") from exc
+
+    document = DoclingDocument(
+        name=Path(source).stem or "video", origin=_document_origin(source, extension)
+    )
+    errors: list[str] = []
+    for frame in frames:
+        try:
+            document.add_picture(
+                image=ImageRef.from_pil(frame.image, dpi=72),
+                content_layer=ContentLayer.BODY,
+                source=TrackSource(
+                    start_time=frame.timestamp,
+                    end_time=frame.timestamp + 0.001,
+                    identifier=(
+                        f"scene:{frame.scene_id}" if frame.scene_id is not None else None
+                    ),
+                ),
+            )
+        except Exception as exc:  # defensive, mirrors Docling's own handling
+            errors.append(f"Failed to add frame at {frame.timestamp:.3f}s: {exc}")
+    status = "failure" if not document.pictures and errors else "success"
+    return MediaConversionResult(document, status=status, errors=errors)
+
+
+def convert_media(
+    source: Path | str, config: Config, extension: str, *, sample_frames: bool = True
+) -> Any:
     # Validate the selected accelerator immediately before touching a model.
     # A saved CUDA calibration on a CPU-only torch wheel must fail here rather
     # than transcribe silently on CPU.
     validate_selected_device(config.docling_device)
-    converter = _get_media_converter(config, extension)
+    converter = _get_media_converter(config, extension, sample_frames)
     try:
         result = converter.convert(source)
     except Exception as exc:  # Docling exposes backend-specific exceptions.

@@ -211,7 +211,7 @@ def test_windows_ebook_ocr_is_blocked_with_actionable_preflight(
     assert blocked.level == "error"
     assert blocked.source_path == "book.epub"
     assert "referenced or skip" in blocked.message
-    assert "os.open" in blocked.message
+    assert "--ebook-image-policy" in blocked.message
 
 
 def test_windows_ebook_referenced_policy_is_not_blocked(tmp_path: Path, monkeypatch) -> None:
@@ -293,3 +293,99 @@ def test_release_series_ignores_local_and_patch_segments() -> None:
     assert support.release_series("0.2.0") == "0.2"
     assert support.release_series("0.2.0+local") == "0.2"
     assert support.release_series("0.3") == "0.3"
+
+
+def _document_item(tmp_path: Path, name: str = "scan.pdf") -> SourceItem:
+    return SourceItem(
+        source_path=name,
+        absolute_path=tmp_path / name,
+        source_uri=None,
+        kind="document",
+        extension=Path(name).suffix,
+        mime_type="application/pdf",
+        size=1,
+        mtime_ns=1,
+        sha256="hash",
+    )
+
+
+def _video_item(tmp_path: Path) -> SourceItem:
+    return SourceItem(
+        source_path="clip.mp4",
+        absolute_path=tmp_path / "clip.mp4",
+        source_uri=None,
+        kind="media",
+        extension=".mp4",
+        mime_type="video/mp4",
+        size=1,
+        mtime_ns=1,
+        sha256="hash",
+    )
+
+
+def test_frame_ocr_without_frame_engine_is_reported(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    config = Config(
+        source="clip.mp4",
+        output_dir=Path("corpus"),
+        cache_dir=tmp_path / "cache",
+        frame_mode="text",
+    )
+    diagnostics = run_preflight(config, [_video_item(tmp_path)], for_import=False)
+    codes = {item.code for item in diagnostics}
+    assert "MISSING_FRAME_OCR_ENGINE" in codes
+    assert "MISSING_OCR_ENGINE" not in codes
+
+
+def test_document_pdf_requires_pagewise_ocr_contract(tmp_path: Path, monkeypatch) -> None:
+    import pro.ledin.media_import.environment as environment
+
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/ocr")
+    monkeypatch.setattr(
+        environment, "ocr_pagewise_support", lambda config=None: {
+            "supported": False,
+            "error": "installed pro-ledin-ocr does not expose per-page routing",
+        }
+    )
+    config = Config(
+        source="scan.pdf",
+        output_dir=Path("corpus"),
+        cache_dir=tmp_path / "cache",
+    )
+    diagnostics = run_preflight(config, [_document_item(tmp_path)], for_import=False)
+    blocked = next(item for item in diagnostics if item.code == "OCR_PAGEWISE_UNSUPPORTED")
+    assert blocked.source_path == "scan.pdf"
+    assert "page_routes" in blocked.message
+
+
+def test_document_image_needs_cli_but_not_pagewise(tmp_path: Path, monkeypatch) -> None:
+    import pro.ledin.media_import.environment as environment
+
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/ocr")
+    monkeypatch.setattr(
+        environment, "ocr_pagewise_support", lambda config=None: {"supported": False}
+    )
+    config = Config(
+        source="photo.png",
+        output_dir=Path("corpus"),
+        cache_dir=tmp_path / "cache",
+    )
+    diagnostics = run_preflight(
+        config, [_document_item(tmp_path, "photo.png")], for_import=False
+    )
+    assert "OCR_PAGEWISE_UNSUPPORTED" not in {item.code for item in diagnostics}
+
+
+def test_missing_ocr_cli_blocks_document_import(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    config = Config(
+        source="scan.pdf",
+        output_dir=Path("corpus"),
+        cache_dir=tmp_path / "cache",
+    )
+    diagnostics = run_preflight(config, [_document_item(tmp_path)], for_import=True)
+    assert "MISSING_OCR_CLI" in {item.code for item in diagnostics}

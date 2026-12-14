@@ -13,7 +13,18 @@ class ConfigError(ValueError):
     """Raised when configuration is incomplete or unsafe."""
 
 
-OCR_ENGINES = {"tesseract", "easyocr", "paddleocr", "paddleocr-vl-mlx", "vision"}
+OCR_ENGINES = {
+    "tesseract",
+    "easyocr",
+    "paddleocr",
+    "paddleocr-vl-mlx",
+    "apple-vision",
+    "vision",
+}
+OCR_LOCAL_ENGINES = frozenset(
+    {"tesseract", "easyocr", "paddleocr", "paddleocr-vl-mlx", "apple-vision"}
+)
+DEFAULT_DOCUMENT_OCR_ENGINE = "tesseract"
 TRANSCRIPTION_PROVIDERS = {
     "auto",
     "existing",
@@ -25,6 +36,10 @@ TRANSCRIPTION_PROVIDERS = {
 TRANSCRIPTION_POLICIES = {"prefer-existing", "missing", "force"}
 ASSET_MODES = {"reference", "copy"}
 FRAME_MODES = {"none", "text", "text-and-images", "images"}
+# Media stages are selected independently so a frame-only pass never invokes
+# ASR and a transcript-only pass never samples frames.
+MEDIA_STAGE_NAMES = ("asr", "frames")
+MEDIA_STAGES_DEFAULT = MEDIA_STAGE_NAMES
 LAYOUTS = {"mirror", "mapped"}
 OFFICE_FALLBACKS = {"none", "auto", "markitdown", "pandoc"}
 EBOOK_IMAGE_POLICIES = {"skip", "referenced", "ocr"}
@@ -150,15 +165,74 @@ def _ebook_format_preference(value: Any) -> tuple[str, ...]:
     return tuple(preference)
 
 
+def _ocr_engine_chain(value: Any, name: str) -> tuple[str, ...]:
+    """Parse an ordered OCR engine chain (`a,b,c`) with duplicate rejection."""
+    if value in (None, ""):
+        return ()
+    if isinstance(value, str):
+        raw_values = value.split(",")
+    elif isinstance(value, list | tuple):
+        raw_values = list(value)
+    else:
+        raise ConfigError(f"{name} must be a comma-separated list or JSON array")
+
+    chain: list[str] = []
+    for raw_value in raw_values:
+        engine = str(raw_value).strip()
+        if not engine:
+            raise ConfigError(f"{name} cannot contain an empty engine")
+        if engine not in OCR_ENGINES:
+            raise ConfigError(f"Unsupported OCR engine in {name}: {engine}")
+        if engine in chain:
+            raise ConfigError(f"{name} contains duplicate engine: {engine}")
+        chain.append(engine)
+    return tuple(chain)
+
+
+def _ocr_engine_value(value: Any, name: str) -> str:
+    engine = str(value or "").strip()
+    if engine and engine not in OCR_ENGINES:
+        raise ConfigError(f"Unsupported OCR engine in {name}: {engine}")
+    return engine
+
+
+def _media_stages(value: Any) -> tuple[str, ...]:
+    if value in (None, ""):
+        return MEDIA_STAGES_DEFAULT
+    if isinstance(value, str):
+        raw_values = value.split(",")
+    elif isinstance(value, list | tuple):
+        raw_values = list(value)
+    else:
+        raise ConfigError("media_stages must be a comma-separated list or JSON array")
+    stages: list[str] = []
+    for raw_value in raw_values:
+        name = str(raw_value).strip().casefold()
+        if not name:
+            raise ConfigError("media_stages cannot contain an empty stage")
+        if name not in MEDIA_STAGE_NAMES:
+            raise ConfigError(f"Unsupported media stage: {name}")
+        if name in stages:
+            raise ConfigError(f"media_stages contains duplicate stage: {name}")
+        stages.append(name)
+    if not stages:
+        raise ConfigError("media_stages must select at least one stage")
+    return tuple(stages)
+
+
 @dataclass(frozen=True)
 class Config:
     source: str
-    vault_root: Path
     output_dir: Path
     cache_dir: Path
+    # Legacy container for callers that still build Config directly. The CLI no
+    # longer accepts or requires a vault root: `--output-dir` now names the
+    # corpus directly, either absolute or relative to the working directory.
+    vault_root: Path | None = None
     huggingface_cache_dir: Path | None = None
     asset_mode: str = "reference"
     frame_mode: str = "text"
+    media_stages: tuple[str, ...] = MEDIA_STAGES_DEFAULT
     layout: str = "mirror"
     path_map: dict[str, str] = field(default_factory=dict)
     office_fallback: str = "none"
@@ -176,7 +250,16 @@ class Config:
     ebook_restart_ocr: bool = False
     language: str = "auto"
     ocr_language: str = "auto"
+    # Legacy frame-only alias (`MEDIA_IMPORT_OCR_ENGINE`). New configurations
+    # should set an explicit frame engine; documents never inherit this value.
     ocr_engine: str | None = None
+    # Documents default to a local engine so a plain PDF import never needs an
+    # endpoint. Frames stay opt-in and only use the legacy alias above if no
+    # explicit frame engine was supplied.
+    ocr_document_engine: str = DEFAULT_DOCUMENT_OCR_ENGINE
+    ocr_frame_engine: str | None = None
+    ocr_document_chain: tuple[str, ...] = ()
+    ocr_frame_chain: tuple[str, ...] = ()
     ocr_timeout_seconds: int = 600
     vision_api_url: str = ""
     vision_api_key: str = ""
@@ -220,17 +303,74 @@ class Config:
     # Keys whose value the caller set explicitly, so a saved calibrated profile
     # must never override them.
     _route_explicit_keys: tuple[str, ...] = field(default_factory=tuple, repr=False, compare=False)
+    # Where each effective OCR setting came from ("default", "cli",
+    # "env:VAR", "config-file", "legacy-alias:..."). Recorded for `inspect`
+    # reporting only and never part of the persisted import profile.
+    _ocr_origins: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    # The stages this specific item's run should execute. The orchestration layer
+    # sets it per item before conversion so one pass can run ASR and frames for
+    # one source and frames-only for another. Not persisted; `media_stages`
+    # carries the aggregate selection.
+    _stage_selection: tuple[str, ...] | None = field(
+        default=None, repr=False, compare=False
+    )
+    # Per-item stage context (the previous manifest record) handed to
+    # `_process_item` without changing its public signature. Not persisted.
+    _stage_previous: dict[str, Any] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     @property
     def output_root(self) -> Path:
-        return (self.vault_root / self.output_dir).resolve()
+        if self.output_dir.is_absolute():
+            return self.output_dir.resolve()
+        if self.vault_root is not None:
+            return (self.vault_root / self.output_dir).resolve()
+        return self.output_dir.expanduser().resolve()
+
+    def ocr_plan(self) -> dict[str, Any]:
+        """Return the effective document/frame OCR plan without secrets.
+
+        Document OCR and frame (video) OCR are independent selections.
+        `ocr_engine` remains a frame-only legacy alias. Endpoint and model
+        values are reported, but the API key is never included.
+        """
+
+        return {
+            "document": {
+                "engine": self.ocr_document_engine,
+                "chain": list(self.ocr_document_chain),
+                "origin": self._ocr_origins.get("ocr_document_engine", "default"),
+            },
+            "frame": {
+                "engine": self.ocr_frame_engine,
+                "chain": list(self.ocr_frame_chain),
+                "origin": self._ocr_origins.get("ocr_frame_engine", "unset"),
+                "legacy_alias": self.ocr_engine,
+            },
+            "language": self.ocr_language,
+            "timeout_seconds": self.ocr_timeout_seconds,
+            "vision": {
+                "api_url": self.vision_api_url,
+                "model": self.vision_model,
+                "api_key_set": bool(self.vision_api_key),
+            },
+            "paddle_vl": {
+                "server_url": self.paddle_vl_server_url,
+                "model": self.paddle_vl_model,
+            },
+            "external_processing_approved": self.external_processing_approved,
+        }
 
     def public_dict(self) -> dict[str, Any]:
         data = asdict(self)
+        # The legacy vault container is no longer part of the recorded profile;
+        # the destination identity is `output_root`, which is always stored.
+        data.pop("vault_root", None)
         if data.get("huggingface_cache_dir") is None:
             data.pop("huggingface_cache_dir")
         for key in tuple(data):
-            if key.startswith("_route_"):
+            if key.startswith("_route_") or key.startswith("_ocr_") or key.startswith("_stage_"):
                 data.pop(key)
         data.pop("vision_api_key", None)
         prompt = data.pop("ebook_ocr_prompt", "")
@@ -249,7 +389,13 @@ class Config:
         for key, value in list(data.items()):
             if isinstance(value, Path):
                 data[key] = str(value)
+            elif isinstance(value, tuple):
+                data[key] = list(value)
         data["ebook_format_preference"] = list(self.ebook_format_preference)
+        data["media_stages"] = list(self.media_stages)
+        # Destination identity is the resolved corpus path, whether it was given
+        # as an absolute folder or as a relative path under a legacy container.
+        data["output_dir"] = str(self.output_root)
         data["output_root"] = str(self.output_root)
         return data
 
@@ -259,12 +405,12 @@ class Config:
 
 ENV_MAP = {
     "source": "MEDIA_IMPORT_SOURCE_DIR",
-    "vault_root": "MEDIA_IMPORT_VAULT_ROOT",
     "output_dir": "MEDIA_IMPORT_TARGET_DIR",
     "cache_dir": "MEDIA_IMPORT_CACHE_DIR",
     "huggingface_cache_dir": "MEDIA_IMPORT_HUGGINGFACE_CACHE_DIR",
     "asset_mode": "MEDIA_IMPORT_ASSET_MODE",
     "frame_mode": "MEDIA_IMPORT_FRAME_MODE",
+    "media_stages": "MEDIA_IMPORT_MEDIA_STAGES",
     "layout": "MEDIA_IMPORT_LAYOUT",
     "office_fallback": "MEDIA_IMPORT_OFFICE_FALLBACK",
     "ebook_image_policy": "MEDIA_IMPORT_EBOOK_IMAGE_POLICY",
@@ -280,7 +426,12 @@ ENV_MAP = {
     "ebook_restart_ocr": "MEDIA_IMPORT_EBOOK_RESTART_OCR",
     "language": "MEDIA_IMPORT_LANGUAGE",
     "ocr_language": "MEDIA_IMPORT_OCR_LANGUAGE",
+    # Legacy frame-only alias; documents no longer inherit it.
     "ocr_engine": "MEDIA_IMPORT_OCR_ENGINE",
+    "ocr_document_engine": "MEDIA_IMPORT_OCR_DOCUMENT_ENGINE",
+    "ocr_frame_engine": "MEDIA_IMPORT_OCR_FRAME_ENGINE",
+    "ocr_document_chain": "MEDIA_IMPORT_OCR_DOCUMENT_CHAIN",
+    "ocr_frame_chain": "MEDIA_IMPORT_OCR_FRAME_CHAIN",
     "ocr_timeout_seconds": "MEDIA_IMPORT_OCR_TIMEOUT_SECONDS",
     "vision_api_url": "MEDIA_IMPORT_VISION_API_URL",
     "vision_api_key": "MEDIA_IMPORT_VISION_API_KEY",
@@ -320,39 +471,51 @@ def load_config(
 ) -> Config:
     env = os.environ if environ is None else environ
     values = _file_config(config_path)
+    origins: dict[str, str] = {key: "config-file" for key in values}
     for key, variable in ENV_MAP.items():
         value = env.get(variable, "").strip()
         if value:
             values[key] = value
-    values.update({key: value for key, value in overrides.items() if value is not None})
+            origins[key] = f"env:{variable}"
+    for key, value in overrides.items():
+        if value is None:
+            continue
+        values[key] = value
+        origins[key] = "cli"
 
-    for name in ("source", "vault_root", "output_dir"):
+    for name in ("source", "output_dir"):
         if not str(values.get(name, "")).strip():
             raise ConfigError(f"{name} is required")
 
-    vault_root = _expanded_path(str(values["vault_root"]))
-    output_value = Path(str(values["output_dir"]))
+    # `--output-dir` names the corpus directly: absolute, or relative to the
+    # working directory. A legacy `vault_root` is still honoured as a container
+    # when a config file supplies one, but it is optional and never required.
+    vault_root_value = values.get("vault_root")
+    vault_root = _expanded_path(str(vault_root_value)) if vault_root_value else None
+    output_value = Path(str(values["output_dir"])).expanduser()
+    if any(part == ".." for part in output_value.parts):
+        raise ConfigError("output_dir must not escape its destination")
     if output_value.is_absolute():
-        try:
-            output_dir = output_value.resolve().relative_to(vault_root)
-        except ValueError as exc:
-            raise ConfigError("output_dir must be inside vault_root") from exc
-    else:
+        output_dir = output_value.resolve()
+        output_root = output_dir
+    elif vault_root is not None:
         output_dir = output_value
-    if any(part == ".." for part in output_dir.parts):
-        raise ConfigError("output_dir must not escape vault_root")
+        output_root = (vault_root / output_dir).resolve()
+    else:
+        output_dir = output_value.resolve()
+        output_root = output_dir
 
     cache_dir = _expanded_path(str(values.get("cache_dir") or "~/.cache/media-import"))
     huggingface_cache_value = values.get("huggingface_cache_dir")
     huggingface_cache_dir = (
         _expanded_path(str(huggingface_cache_value)) if huggingface_cache_value else None
     )
-    output_root = (vault_root / output_dir).resolve()
     if output_root == cache_dir or output_root.is_relative_to(cache_dir):
         raise ConfigError("output directory must not be inside the cache directory")
 
     asset_mode = str(values.get("asset_mode", "reference"))
     frame_mode = str(values.get("frame_mode", "text"))
+    media_stages = _media_stages(values.get("media_stages"))
     layout = str(values.get("layout", "mirror"))
     office_fallback = str(values.get("office_fallback", "none"))
     ebook_image_policy = str(values.get("ebook_image_policy", "referenced"))
@@ -362,7 +525,30 @@ def load_config(
     ebook_footnote_mode = str(values.get("ebook_footnote_mode", "native"))
     provider = str(values.get("transcription_provider", "auto"))
     policy = str(values.get("transcription_policy", "prefer-existing"))
-    ocr_engine = str(values.get("ocr_engine") or "").strip() or None
+    # Legacy alias is frame-only; documents keep a local default so a plain PDF
+    # import never silently inherits `MEDIA_IMPORT_OCR_ENGINE=vision`.
+    legacy_ocr_engine = _ocr_engine_value(values.get("ocr_engine"), "MEDIA_IMPORT_OCR_ENGINE")
+    document_engine_value = values.get("ocr_document_engine")
+    if document_engine_value not in (None, ""):
+        ocr_document_engine = _ocr_engine_value(document_engine_value, "ocr_document_engine")
+        document_engine_origin = origins.get("ocr_document_engine", "default")
+    else:
+        ocr_document_engine = DEFAULT_DOCUMENT_OCR_ENGINE
+        document_engine_origin = "default"
+    frame_engine_value = values.get("ocr_frame_engine")
+    if frame_engine_value not in (None, ""):
+        ocr_frame_engine = _ocr_engine_value(frame_engine_value, "ocr_frame_engine")
+        frame_engine_origin = origins.get("ocr_frame_engine", "default")
+    elif legacy_ocr_engine:
+        ocr_frame_engine = legacy_ocr_engine
+        frame_engine_origin = "legacy-alias:MEDIA_IMPORT_OCR_ENGINE"
+    else:
+        ocr_frame_engine = None
+        frame_engine_origin = "unset"
+    ocr_document_chain = _ocr_engine_chain(
+        values.get("ocr_document_chain"), "ocr_document_chain"
+    )
+    ocr_frame_chain = _ocr_engine_chain(values.get("ocr_frame_chain"), "ocr_frame_chain")
     if asset_mode not in ASSET_MODES:
         raise ConfigError(f"Unsupported asset_mode: {asset_mode}")
     if frame_mode not in FRAME_MODES:
@@ -404,8 +590,6 @@ def load_config(
         raise ConfigError(f"Unsupported transcription provider: {provider}")
     if policy not in TRANSCRIPTION_POLICIES:
         raise ConfigError(f"Unsupported transcription policy: {policy}")
-    if ocr_engine is not None and ocr_engine not in OCR_ENGINES:
-        raise ConfigError(f"Unsupported OCR engine: {ocr_engine}")
     if provider == "existing" and policy == "force":
         raise ConfigError("provider=existing cannot be combined with policy=force")
 
@@ -470,17 +654,24 @@ def load_config(
         )
     )
 
-    if ocr_engine == "vision":
+    selected_engines = {
+        ocr_document_engine,
+        ocr_frame_engine,
+        *ocr_document_chain,
+        *ocr_frame_chain,
+    }
+    if "vision" in selected_engines:
         if not vision_key or not vision_model:
             raise ConfigError(
-                "MEDIA_IMPORT_VISION_API_KEY and MEDIA_IMPORT_VISION_MODEL are required"
+                "MEDIA_IMPORT_VISION_API_KEY and MEDIA_IMPORT_VISION_MODEL are required "
+                "for the vision engine"
             )
         if not external_approved:
             raise ConfigError("External vision OCR requires explicit approval")
 
     paddle_url = str(values.get("paddle_vl_server_url", ""))
     paddle_model = str(values.get("paddle_vl_model", ""))
-    if ocr_engine == "paddleocr-vl-mlx":
+    if "paddleocr-vl-mlx" in selected_engines:
         if not paddle_url or not paddle_model:
             raise ConfigError(
                 "MEDIA_IMPORT_PADDLE_VL_SERVER_URL and MEDIA_IMPORT_PADDLE_VL_MODEL are required"
@@ -504,12 +695,13 @@ def load_config(
     artifacts = values.get("docling_artifacts_path")
     return Config(
         source=str(values["source"]),
-        vault_root=vault_root,
         output_dir=output_dir,
         cache_dir=cache_dir,
+        vault_root=vault_root,
         huggingface_cache_dir=huggingface_cache_dir,
         asset_mode=asset_mode,
         frame_mode=frame_mode,
+        media_stages=media_stages,
         layout=layout,
         path_map=path_map,
         office_fallback=office_fallback,
@@ -531,7 +723,11 @@ def load_config(
         ebook_restart_ocr=ebook_restart_ocr,
         language=str(values.get("language", "auto")),
         ocr_language=str(values.get("ocr_language", "auto")),
-        ocr_engine=ocr_engine,
+        ocr_engine=legacy_ocr_engine or None,
+        ocr_document_engine=ocr_document_engine,
+        ocr_frame_engine=ocr_frame_engine,
+        ocr_document_chain=ocr_document_chain,
+        ocr_frame_chain=ocr_frame_chain,
         ocr_timeout_seconds=_positive_int(
             values.get("ocr_timeout_seconds"), "ocr_timeout_seconds", 600
         ),
@@ -557,4 +753,10 @@ def load_config(
         jobs=jobs,
         verbose=bool(values.get("verbose", False)),
         _route_explicit_keys=explicit_route_keys,
+        _ocr_origins={
+            "ocr_document_engine": document_engine_origin,
+            "ocr_frame_engine": frame_engine_origin,
+            "ocr_document_chain": origins.get("ocr_document_chain", "default"),
+            "ocr_frame_chain": origins.get("ocr_frame_chain", "default"),
+        },
     )

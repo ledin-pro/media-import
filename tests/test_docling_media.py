@@ -65,7 +65,7 @@ def test_media_converter_is_reused_for_matching_options(tmp_path: Path, monkeypa
     calls = 0
     converter = object()
 
-    def fake_build(resolved_config, extension):
+    def fake_build(resolved_config, extension, sample_frames):
         nonlocal calls
         calls += 1
         return converter
@@ -73,9 +73,26 @@ def test_media_converter_is_reused_for_matching_options(tmp_path: Path, monkeypa
     monkeypatch.setattr(docling_media, "_build_media_converter", fake_build)
     monkeypatch.setattr(docling_media, "_MEDIA_CONVERTERS", {})
 
-    assert docling_media._get_media_converter(config, ".wav") is converter
-    assert docling_media._get_media_converter(config, ".mp3") is converter
+    assert docling_media._get_media_converter(config, ".wav", True) is converter
+    assert docling_media._get_media_converter(config, ".mp3", True) is converter
     assert calls == 1
+
+
+def test_video_converter_skips_frames_when_frame_stage_is_off(tmp_path: Path) -> None:
+    from docling.datamodel.base_models import InputFormat
+
+    config = Config(
+        source="source.mp4",
+        vault_root=tmp_path / "vault",
+        output_dir=Path("corpus"),
+        cache_dir=tmp_path / "cache",
+        frame_mode="text",
+    )
+
+    converter = docling_media._build_media_converter(config, ".mp4", False)
+    options = converter.format_to_options[InputFormat.VIDEO].pipeline_options
+
+    assert options.generate_frame_images is False
 
 
 def test_video_converter_skips_frames_when_frame_mode_is_none(tmp_path: Path) -> None:
@@ -89,7 +106,7 @@ def test_video_converter_skips_frames_when_frame_mode_is_none(tmp_path: Path) ->
         frame_mode="none",
     )
 
-    converter = docling_media._build_media_converter(config, ".mp4")
+    converter = docling_media._build_media_converter(config, ".mp4", True)
     options = converter.format_to_options[InputFormat.VIDEO].pipeline_options
 
     assert options.generate_frame_images is False
@@ -139,7 +156,7 @@ def test_gigaam_video_uses_public_factory_with_common_options(tmp_path: Path, mo
         frame_mode="text",
     )
 
-    converter = docling_media._build_media_converter(config, ".mp4")
+    converter = docling_media._build_media_converter(config, ".mp4", True)
 
     assert captured["model_options"] == {
         "model_name": "v3_e2e_rnnt",
@@ -192,7 +209,7 @@ def test_gigaam_audio_uses_public_factory(tmp_path: Path, monkeypatch) -> None:
         transcription_model="v3_e2e_rnnt",
     )
 
-    converter = docling_media._build_media_converter(config, ".wav")
+    converter = docling_media._build_media_converter(config, ".wav", True)
 
     assert converter.kwargs["format_options"] == {InputFormat.AUDIO: "audio-option"}
     assert captured["audio"][1]["document_timeout"] == 3600.0
@@ -212,8 +229,8 @@ def test_converter_cache_separates_gigaam_from_whisper(tmp_path: Path) -> None:
         transcription_model="v3_e2e_rnnt",
     )
 
-    assert docling_media._converter_key(whisper, ".wav") != docling_media._converter_key(
-        gigaam, ".wav"
+    assert docling_media._converter_key(whisper, ".wav", True) != docling_media._converter_key(
+        gigaam, ".wav", True
     )
 
 
@@ -238,4 +255,4 @@ def test_gigaam_missing_package_has_clear_error(tmp_path: Path, monkeypatch) -> 
     )
 
     with pytest.raises(docling_media.DoclingMediaError, match="requires docling-gigaam"):
-        docling_media._build_media_converter(config, ".wav")
+        docling_media._build_media_converter(config, ".wav", True)

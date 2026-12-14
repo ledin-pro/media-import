@@ -64,8 +64,7 @@ FAKE_MEDIA_IMPORT = textwrap.dedent(
         return datetime.now(timezone.utc).isoformat()
 
     source = rest[0] if rest else "source.txt"
-    vault = Path(opt("--vault-root", "."))
-    out = vault / opt("--output-dir", "out")
+    out = Path(opt("--output-dir", "out"))
     name = Path(source.split("?", 1)[0]).name
     ext = Path(name).suffix.casefold()
     kind = "media" if ext in {".wav", ".mp3", ".mp4"} else (

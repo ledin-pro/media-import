@@ -24,10 +24,8 @@ def test_dry_run_does_not_create_vault_files(tmp_path: Path, monkeypatch, capsys
         [
             "import",
             str(source),
-            "--vault-root",
-            str(vault),
             "--output-dir",
-            "sources/talk",
+            str(vault / "sources/talk"),
             "--dry-run",
             "--json",
         ]
@@ -47,10 +45,8 @@ def test_real_import_requires_confirmation(tmp_path: Path, monkeypatch, capsys) 
         [
             "import",
             str(source),
-            "--vault-root",
-            str(tmp_path / "vault"),
             "--output-dir",
-            "talk",
+            str(tmp_path / "vault" / "talk"),
         ]
     )
     assert result == 3
@@ -91,8 +87,9 @@ def test_resume_reuses_unchanged_output_and_removes_owned_stale_file(
     document.unlink()
     cli._run_import(config, inventory(resolve_source(str(source))))
     manifest = load_manifest(config.output_root / "manifest.json")
-    assert manifest["items"][0]["status"] == "removed"
-    assert not (config.output_root / "note.md").exists()
+    # A vanished source is retained as `missing`; its owned output is untouched.
+    assert manifest["items"][0]["status"] == "missing"
+    assert (config.output_root / "note.md").exists()
 
 
 def test_vtt_events_preserve_cue_timestamps(tmp_path: Path) -> None:
@@ -199,8 +196,6 @@ def test_cli_accepts_gigaam_provider() -> None:
         [
             "inspect",
             "source.wav",
-            "--vault-root",
-            "/tmp/vault",
             "--output-dir",
             "corpus",
             "--transcription-provider",
@@ -216,8 +211,6 @@ def test_cli_accepts_huggingface_cache_dir(tmp_path: Path) -> None:
         [
             "inspect",
             "source.wav",
-            "--vault-root",
-            "/tmp/vault",
             "--output-dir",
             "corpus",
             "--huggingface-cache-dir",
@@ -233,8 +226,6 @@ def test_cli_accepts_ebook_options() -> None:
         [
             "inspect",
             "book.fb2",
-            "--vault-root",
-            "/tmp/vault",
             "--output-dir",
             "books",
             "--ebook-image-policy",
@@ -252,8 +243,6 @@ def test_cli_accepts_ebook_format_preference() -> None:
         [
             "inspect",
             "books",
-            "--vault-root",
-            "/tmp/vault",
             "--output-dir",
             "books",
             "--ebook-format-preference",
@@ -271,8 +260,6 @@ def test_cli_accepts_per_source_ebook_image_policies(tmp_path: Path) -> None:
         [
             "inspect",
             "books",
-            "--vault-root",
-            "/tmp/vault",
             "--output-dir",
             "books",
             "--ebook-image-policies-file",
@@ -487,16 +474,13 @@ def test_ebook_variants_are_reported_in_inspect_and_dry_run(
     source.mkdir()
     (source / "book.fb2.zip").write_bytes(b"fb2")
     (source / "book.epub").write_bytes(b"epub")
-    vault = tmp_path / "vault"
     monkeypatch.setattr(cli, "run_preflight", lambda config, items, for_import: [])
 
     arguments = [
         command,
         str(source),
-        "--vault-root",
-        str(vault),
         "--output-dir",
-        "books",
+        str(tmp_path / "vault" / "books"),
     ]
     if command == "import":
         arguments.append("--dry-run")
@@ -542,10 +526,8 @@ def test_confirmed_ebook_variant_import_writes_only_canonical_source(
         [
             "import",
             str(source),
-            "--vault-root",
-            str(config.vault_root),
             "--output-dir",
-            str(config.output_dir),
+            str(config.output_root),
             "--confirmed",
         ]
     )

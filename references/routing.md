@@ -23,7 +23,8 @@ language model.
 
 ## Commands
 
-1. `media-import inspect SOURCE --vault-root PATH --output-dir RELATIVE --json`
+1. `media-import inspect SOURCE --output-dir DESTINATION --json`
+   accepts any corpus directory; no Obsidian layout is required.
 2. Read `conflict_groups`, `pdf_preflight`, and `ebooks` from inspect JSON.
 3. Ask for and record an image-policy choice for every entry in `ebooks`.
 4. For `transcript-needed` groups, run transcript comparison only when the

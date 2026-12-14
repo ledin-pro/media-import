@@ -82,10 +82,23 @@ started by `inspect` or `--dry-run`.
 ## Workflow
 
 ```bash
-uv run media-import inspect ./recordings --vault-root ~/vault --output-dir sources/demo
-uv run media-import import ./recordings --vault-root ~/vault --output-dir sources/demo --dry-run
-uv run media-import import ./recordings --vault-root ~/vault --output-dir sources/demo --confirmed
-uv run media-import validate --output-dir ~/vault/sources/demo --source ./recordings
+uv run media-import inspect ./recordings --output-dir ~/vault/sources/demo
+uv run media-import import ./recordings --output-dir ~/vault/sources/demo --dry-run
+uv run media-import import ./recordings --output-dir ~/vault/sources/demo --confirmed
+
+# Add sampled frame text without transcribing speech or reimporting documents.
+uv run media-import import ./recordings --output-dir ~/vault/sources/demo \
+  --only media,indexes --media-stages frames --frame-mode text --dry-run
+```
+
+`--output-dir` accepts any directory; Obsidian is not required. Use the same
+source on subsequent imports. To move it, preview `media-import rebind
+--source NEW_SOURCE --output-dir DESTINATION`; to remove missing entries,
+preview `media-import prune --output-dir DESTINATION`. Neither preview changes
+files. Use `--help` for the confirmation flags.
+
+```sh
+uv run media-import validate --output-dir ~/vault/sources/demo --source ./recordings --strict
 uv run media-import status --output-dir ~/vault/sources/demo
 ```
 
@@ -101,6 +114,18 @@ See `config.example.json` and `references/routing.md`.
 The canonical environment prefix is `MEDIA_IMPORT_`. Credentials are never
 written to the manifest or included in cache-profile hashes.
 
+Document and frame OCR use separate settings: `MEDIA_IMPORT_OCR_DOCUMENT_ENGINE`
+and `MEDIA_IMPORT_OCR_FRAME_ENGINE`, with optional comma-separated
+`MEDIA_IMPORT_OCR_DOCUMENT_CHAIN` and `MEDIA_IMPORT_OCR_FRAME_CHAIN`. The old
+`MEDIA_IMPORT_OCR_ENGINE` is a frame-only alias. PDFs use the pagewise `ocr`
+route: locally extract usable text and tables, and OCR only pages needing it.
+Selecting vision for frames never selects it for documents. The parent shell's
+`OCR_AUTO_ESCALATE` does not implicitly configure either chain.
+PDF imports require `pro-ledin-ocr` 0.7.1 or later in the 0.7 series: the
+`ocr --probe` CLI must expose `page_routes` and `routing`. Development with the
+editable `../ocr` dependency requires that sibling checkout to contain the
+pagewise changes as well.
+
 `--huggingface-cache-dir` and `MEDIA_IMPORT_HUGGINGFACE_CACHE_DIR` optionally
 set the Hugging Face home used by MLX Whisper, Docling Whisper, and GigaAM. When
 unset, media-import leaves Hugging Face's `HF_HOME`/`HF_HUB_CACHE` settings and
@@ -111,7 +136,7 @@ To transcribe Russian media with GigaAM v3:
 ```bash
 MEDIA_IMPORT_TRANSCRIPTION_PROVIDER=gigaam \
 MEDIA_IMPORT_LANGUAGE=ru \
-media-import inspect ./recordings --vault-root ~/vault --output-dir sources/demo
+media-import inspect ./recordings --output-dir ~/vault/sources/demo
 ```
 
 When no transcription model is explicitly configured, provider `gigaam` uses
@@ -135,7 +160,7 @@ write a JSON object keyed by the inventory `source_path`:
 ```
 
 ```bash
-media-import import ./books --vault-root ~/vault --output-dir sources/books \
+media-import import ./books --output-dir ~/vault/sources/books \
   --ebook-image-policies-file ebook-image-policies.json --dry-run --json
 ```
 

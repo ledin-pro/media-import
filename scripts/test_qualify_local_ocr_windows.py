@@ -63,8 +63,7 @@ FAKE_MEDIA_IMPORT = textwrap.dedent(
         return datetime.now(timezone.utc).isoformat()
 
     source = Path(rest[0])
-    vault = Path(opt("--vault-root", "."))
-    out = vault / opt("--output-dir", "out")
+    out = Path(opt("--output-dir", "out"))
     name = source.name
     ext = source.suffix.casefold()
     fail_mode = os.environ.get("FAKE_OCR_MODE", "")
@@ -149,7 +148,7 @@ FAKE_MEDIA_IMPORT = textwrap.dedent(
         "created_at": now(),
         "updated_at": now(),
         "config": {
-            "ocr_engine": os.environ.get("FAKE_OCR_ENGINE", "tesseract"),
+            "ocr_document_engine": os.environ.get("FAKE_OCR_ENGINE", "tesseract"),
             "ocr_language": os.environ.get("FAKE_OCR_LANGUAGE", "rus+eng"),
             "vision_api_url": os.environ.get("FAKE_OCR_VISION_URL", ""),
             "paddle_vl_server_url": "",
@@ -340,7 +339,7 @@ def test_manifest_evidence_accepts_positive(tmp: Path) -> None:
                 "created_at": now,
                 "updated_at": now,
                 "config": {
-                    "ocr_engine": "tesseract",
+                    "ocr_document_engine": "tesseract",
                     "ocr_language": "rus+eng",
                     "vision_api_url": "",
                 },
@@ -364,6 +363,13 @@ def test_manifest_evidence_accepts_positive(tmp: Path) -> None:
     checks, reasons, _, _, _ = local._manifest_evidence(spec, "confirmed", context, None)
     check("positive manifest evidence passes", all(checks.values()), f"{checks} {reasons}")
 
+    manifest_path = output / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["config"]["ocr_document_engine"] = "easyocr"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    checks, _, _, _, _ = local._manifest_evidence(spec, "confirmed", context, None)
+    check("wrong document engine fails", checks["ocr_engine_tesseract"] is False, str(checks))
+
     # A Docling fallback route must fail the OCR-route check even though the
     # text looks right.
     item["conversion_route"] = "docling"
@@ -373,7 +379,7 @@ def test_manifest_evidence_accepts_positive(tmp: Path) -> None:
                 "schema_version": 1,
                 "created_at": now,
                 "updated_at": now,
-                "config": {"ocr_engine": "tesseract", "ocr_language": "rus+eng"},
+                "config": {"ocr_document_engine": "tesseract", "ocr_language": "rus+eng"},
                 "validation": {"status": "clean", "errors": [], "warnings": []},
                 "items": [item],
             }
@@ -392,7 +398,7 @@ def test_manifest_evidence_accepts_positive(tmp: Path) -> None:
                 "created_at": now,
                 "updated_at": now,
                 "config": {
-                    "ocr_engine": "tesseract",
+                    "ocr_document_engine": "tesseract",
                     "ocr_language": "rus+eng",
                     "vision_api_url": "https://example.invalid",
                 },
@@ -604,8 +610,7 @@ FAKE_E2E_MEDIA_IMPORT = textwrap.dedent(
         return datetime.now(timezone.utc).isoformat()
 
     source = Path(rest[0])
-    vault = Path(opt("--vault-root", "."))
-    out = vault / opt("--output-dir", "out")
+    out = Path(opt("--output-dir", "out"))
     name = source.name
     fail_mode = os.environ.get("FAKE_E2E_MODE", "")
 
@@ -661,7 +666,7 @@ FAKE_E2E_MEDIA_IMPORT = textwrap.dedent(
             "schema_version": 1,
             "created_at": now(),
             "updated_at": now(),
-            "config": {"frame_mode": "text", "ocr_engine": "tesseract",
+            "config": {"frame_mode": "text", "ocr_frame_engine": "tesseract",
                         "ocr_language": "rus+eng"},
             "items": [item],
             "validation": {"status": "failed", "errors": errors, "warnings": []},
@@ -750,7 +755,7 @@ FAKE_E2E_MEDIA_IMPORT = textwrap.dedent(
         item["resumed"] = os.environ.get("FAKE_E2E_RESUME", "1") == "1"
     config = {
         "frame_mode": os.environ.get("FAKE_E2E_FRAME_MODE", "text"),
-        "ocr_engine": os.environ.get("FAKE_E2E_ENGINE", "tesseract"),
+        "ocr_frame_engine": os.environ.get("FAKE_E2E_ENGINE", "tesseract"),
         "ocr_language": os.environ.get("FAKE_E2E_LANGUAGE", "rus+eng"),
         "vision_api_url": os.environ.get("FAKE_E2E_VISION_URL", ""),
         "paddle_vl_server_url": "",
@@ -1196,7 +1201,7 @@ def test_e2e_duplicate_scene_elsewhere_still_fails_markdown_block(tmp: Path) -> 
                 "schema_version": 1,
                 "created_at": now,
                 "updated_at": now,
-                "config": {"frame_mode": "text", "ocr_engine": "tesseract",
+                "config": {"frame_mode": "text", "ocr_frame_engine": "tesseract",
                            "ocr_language": "rus+eng"},
                 "items": [
                     {
@@ -1316,7 +1321,7 @@ def _e2e_manifest_with_timestamps(base: Path, starts: list) -> dict:
                 "schema_version": 1,
                 "created_at": now,
                 "updated_at": now,
-                "config": {"frame_mode": "text", "ocr_engine": "tesseract",
+                "config": {"frame_mode": "text", "ocr_frame_engine": "tesseract",
                            "ocr_language": "rus+eng"},
                 "items": [
                     {
