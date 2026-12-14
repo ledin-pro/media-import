@@ -133,7 +133,7 @@ def _fake_pandoc(monkeypatch, *, extract: bool, markdown: str) -> dict:
         # Only intercept pandoc; let every other subprocess (for example
         # platform.uname's `uname -p`) run normally.
         is_pandoc = (
-            isinstance(arguments, (list, tuple))
+            isinstance(arguments, list | tuple)
             and bool(arguments)
             and str(arguments[0]).endswith("pandoc")
         )
@@ -577,10 +577,28 @@ def test_cli_external_image_reaches_safe_converter_without_network(
     _forbid_network(monkeypatch)
     source = _mixed_external_docx(tmp_path / "mixed.docx")
     config = _config(tmp_path, source)
+    received = []
+
+    class FakeConverter:
+        def convert(self, staged_source):
+            staged_source = Path(staged_source)
+            assert staged_source != source
+            inspection = inspect_office_package(staged_source)
+            assert not inspection.external_images
+            with zipfile.ZipFile(staged_source) as archive:
+                assert archive.read("word/media/image1.png") == _png()
+                assert b"203.0.113.9" not in archive.read("word/_rels/document.xml.rels")
+            received.append(staged_source)
+            from pro.ledin.media_import.docling_documents import FallbackDocument
+
+            return SimpleNamespace(document=FallbackDocument("# Body\n\nTail", "docling"))
+
+    monkeypatch.setattr("docling.document_converter.DocumentConverter", FakeConverter)
     result = cli._run_import(config, inventory(resolve_source(str(source))))
 
     record = load_manifest(config.output_root / "manifest.json")["items"][0]
     assert record["status"] in {"complete", "partial"}
+    assert len(received) == 1
     # The external image is reported, never fetched, and never a dangling link.
     assert "https://203.0.113.9/pic.png" in record.get("office_external_images", [])
     assert any("not fetched" in warning for warning in record["warnings"])

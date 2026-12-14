@@ -211,7 +211,7 @@ def test_windows_ebook_ocr_is_blocked_with_actionable_preflight(
     assert blocked.level == "error"
     assert blocked.source_path == "book.epub"
     assert "referenced or skip" in blocked.message
-    assert "os.open" in blocked.message
+    assert "--ebook-image-policy" in blocked.message
 
 
 def test_windows_ebook_referenced_policy_is_not_blocked(tmp_path: Path, monkeypatch) -> None:
